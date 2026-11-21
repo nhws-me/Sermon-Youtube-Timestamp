@@ -1,0 +1,15 @@
+{
+  "width": 2560,
+  "height": 1494,
+  "x": -11,
+  "y": 61,
+  "is_maximized": true,
+  "sash_ratio": 0.6254,
+  "last_jingle_path": "C:\\Users\\kitti\\Downloads\\01_Opening.mp3",
+  "jingle_pad_before": 0.0,
+  "jingle_pad_after": 3.0,
+  "jingle_threshold": 0.782,
+  "music_ai_sensitivity": 0.65,
+  "music_ai_min_sec": 25,
+  "auto_name_intro4": true
+}
