@@ -481,6 +481,12 @@ def detect_jingle_occurrences(
     return peaks, src_dur, tpl_dur
 
 
+PLAYLIST_PRESETS = [
+    ("dmc.tv", "https://www.youtube.com/playlist?list=PLL7QHYWYVkc9MTS6tPK5BayBhrjGMahcH"),
+    ("GBN", "https://www.youtube.com/playlist?list=PLx1OYdcHUdECQN7S0DYE1yKSh6korrLUS"),
+]
+
+
 DEFAULT_INTRO_4_TITLES = [
     "ยิ้มกันหรือยัง ?",
     "เพลง ยิ้มแล้วรวย",
@@ -859,6 +865,19 @@ def parse_timestamps_text(text: str, total_duration: float = 0.0) -> list:
             'tag': 'imported'
         })
     return results
+
+def extract_playlist_url(raw_url: str) -> str:
+    """แปลงลิงก์ที่มีพารามิเตอร์ list=... (ทั้งแบบ /playlist?list= หรือ /watch?v=...&list=...) ให้เป็นลิงก์เพลย์ลิสต์มาตรฐาน"""
+    if not raw_url:
+        return ""
+    cleaned = str(raw_url).strip().strip("\"'<>[]() \t\r\n")
+    m = re.search(r'[?&]list=([a-zA-Z0-9_-]+)', cleaned)
+    if m:
+        return f"https://www.youtube.com/playlist?list={m.group(1)}"
+    if re.match(r'^(?:PL|UU|LL|FL|RD|OLAK5uy_)[a-zA-Z0-9_-]{8,}$', cleaned):
+        return f"https://www.youtube.com/playlist?list={cleaned}"
+    return ""
+
 
 def clean_youtube_url(raw_url: str) -> str:
     """ทำความสะอาด URL รองรับกรณีอยู่ในเพลย์ลิสต์ (&list=...), มีเครื่องหมายคำพูดติดมา หรือเป็น short url"""
@@ -1293,6 +1312,12 @@ class YouTubeCutterApp:
         self.music_ai_sensitivity = float(self.window_settings.get("music_ai_sensitivity", 0.65))
         self.music_ai_min_sec = int(self.window_settings.get("music_ai_min_sec", 25))
         self.auto_name_intro4 = bool(self.window_settings.get("auto_name_intro4", True))
+        self.last_playlist_url = self.window_settings.get(
+            "last_playlist_url",
+            "https://www.youtube.com/playlist?list=PLL7QHYWYVkc9MTS6tPK5BayBhrjGMahcH"
+        )
+        self.playlist_newest_first = bool(self.window_settings.get("playlist_newest_first", True))
+        self._playlist_cache = {}
 
         self.font_family = self._detect_best_thai_font()
         self.base_font_size = 11
@@ -1397,6 +1422,8 @@ class YouTubeCutterApp:
                 "music_ai_sensitivity": float(self.music_sens_var.get()) if hasattr(self, "music_sens_var") else getattr(self, "music_ai_sensitivity", 0.65),
                 "music_ai_min_sec": int(self.music_min_sec_var.get()) if hasattr(self, "music_min_sec_var") else getattr(self, "music_ai_min_sec", 25),
                 "auto_name_intro4": bool(self.auto_name_intro4_var.get()) if hasattr(self, "auto_name_intro4_var") else getattr(self, "auto_name_intro4", True),
+                "last_playlist_url": getattr(self, "last_playlist_url", ""),
+                "playlist_newest_first": bool(getattr(self, "playlist_newest_first", True)),
             }
             cfg_path = get_settings_path()
             with open(cfg_path, "w", encoding="utf-8") as f:
@@ -1915,7 +1942,7 @@ class YouTubeCutterApp:
         row_url = tk.Frame(card1, bg="#FFFFFF")
         row_url.pack(fill=tk.X, pady=(0, 6))
         ttk.Label(row_url, text="URL:").pack(side=tk.LEFT, padx=(0, 6))
-        self.url_var = tk.StringVar(value="https://www.youtube.com/watch?v=NXA0YNpwKKQ")
+        self.url_var = tk.StringVar(value="https://www.youtube.com/watch?v=t4T3Uf8EwZo&list=PLL7QHYWYVkc9MTS6tPK5BayBhrjGMahcH")
         self.url_entry = ttk.Entry(row_url, textvariable=self.url_var, font=(ff, sz))
         self.url_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=2)
         # กดปุ่ม Enter ในช่อง URL เพื่อเริ่มดึง Chapters ทันที
@@ -1959,8 +1986,26 @@ class YouTubeCutterApp:
             cursor="hand2",
             command=self.choose_local_media_file
         )
-        self.load_file_btn.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        self.load_file_btn.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 3))
         ToolTip(self.load_file_btn, "เลือกไฟล์เสียงหรือวิดีโอจากคอมพิวเตอร์ของคุณ (MP3, WAV, M4A, MP4 ฯลฯ) เพื่อนำมาตัดหรือรวมไฟล์")
+
+        # ปุ่มดึงรายการคลิปจากเพลย์ลิสต์ YouTube เพื่อเลือกดึงทีละ EP
+        self.playlist_btn = tk.Button(
+            row_fetch_btns,
+            text="📋 เพลย์ลิสต์",
+            font=(ff, sz, "bold"),
+            bg="#0369A1",
+            fg="#FFFFFF",
+            activebackground="#075985",
+            activeforeground="#FFFFFF",
+            relief=tk.FLAT,
+            padx=8,
+            pady=6,
+            cursor="hand2",
+            command=self.open_playlist_picker_dialog
+        )
+        self.playlist_btn.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        ToolTip(self.playlist_btn, "ดึงรายชื่อคลิปทั้งหมดจากเพลย์ลิสต์ YouTube (จำเพลย์ลิสต์เดิมให้อัตโนมัติ) แล้วเลือกดึงทีละ EP ได้ทันที")
 
         # กล่องรวมตั้งค่าและปุ่มเดียว: แยก เทศน์/เพลง/Opening
         scan_box = tk.Frame(
@@ -3047,6 +3092,8 @@ class YouTubeCutterApp:
             self.music_scan_btn.configure(state=state)
         if hasattr(self, "load_file_btn"):
             self.load_file_btn.configure(state=state)
+        if hasattr(self, "playlist_btn"):
+            self.playlist_btn.configure(state=state)
 
         if hasattr(self, "cancel_btn"):
             if busy:
@@ -3870,7 +3917,8 @@ class YouTubeCutterApp:
         txt.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         scrollbar.config(command=txt.yview)
 
-        UniversalContextMenu.attach(txt)
+        if hasattr(self, 'context_menu'):
+            txt.bind('<Button-3>', self.context_menu.show)
 
         placeholder = (
             "00:00:00 บทนำ (Intro)\n"
@@ -3956,6 +4004,367 @@ class YouTubeCutterApp:
         ).pack(side=tk.RIGHT)
 
 
+    def open_playlist_picker_dialog(self, initial_url: str = None):
+        """เปิดหน้าต่างดึงรายชื่อคลิปจากเพลย์ลิสต์ YouTube เพื่อเลือกดึงมาตัดทีละ EP"""
+        if self.is_working:
+            return
+
+        win = tk.Toplevel(self.root)
+        win.title("📋 เลือกคลิปจากเพลย์ลิสต์ YouTube (Playlist Picker)")
+        win.geometry("820x580")
+        win.minsize(660, 440)
+        win.transient(self.root)
+        win.grab_set()
+
+        apply_app_icon(win)
+        apply_windows_fluent_titlebar(win)
+
+        ff = self.font_family
+        sz = self.base_font_size
+
+        container = ttk.Frame(win, padding=12)
+        container.pack(fill=tk.BOTH, expand=True)
+
+        # กำหนดลิงก์เพลย์ลิสต์เริ่มต้น (ลำดับ: initial_url -> พารามิเตอร์ list= ในช่อง URL หลัก -> ลิงก์เพลย์ลิสต์ล่าสุดที่จำไว้)
+        default_pl = ""
+        if initial_url:
+            default_pl = extract_playlist_url(initial_url) or initial_url.strip()
+        else:
+            saved_pl = getattr(self, "last_playlist_url", "").strip()
+            cur_main_pl = extract_playlist_url(self.url_var.get().strip())
+            default_pl = saved_pl or cur_main_pl
+
+        # แถว 0: ปุ่มเลือกเพลย์ลิสต์ประจำ (dmc.tv / GBN)
+        row_presets = tk.Frame(container, bg="#EAF1F8")
+        row_presets.pack(fill=tk.X, pady=(0, 8))
+
+        ttk.Label(row_presets, text="เลือกช่อง:", style="Mica.TLabel", font=(ff, sz, "bold")).pack(side=tk.LEFT, padx=(0, 8))
+        preset_buttons = {}
+
+        # แถว 1: ช่องลิงก์เพลย์ลิสต์ + ปุ่มดึงรายการ
+        row_pl = tk.Frame(container, bg="#EAF1F8")
+        row_pl.pack(fill=tk.X, pady=(0, 8))
+
+        ttk.Label(row_pl, text="ลิงก์เพลย์ลิสต์:", style="Mica.TLabel").pack(side=tk.LEFT, padx=(0, 6))
+        pl_url_var = tk.StringVar(value=default_pl)
+        pl_entry = ttk.Entry(row_pl, textvariable=pl_url_var, font=(ff, sz))
+        pl_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6), ipady=2)
+        if hasattr(self, 'context_menu'):
+            pl_entry.bind('<Button-3>', self.context_menu.show)
+
+        fetch_pl_btn = tk.Button(
+            row_pl,
+            text="🔄 ดึงรายการล่าสุด",
+            font=(ff, sz, "bold"),
+            bg="#0369A1",
+            fg="#FFFFFF",
+            activebackground="#075985",
+            activeforeground="#FFFFFF",
+            relief=tk.FLAT,
+            padx=12,
+            pady=4,
+            cursor="hand2",
+        )
+        fetch_pl_btn.pack(side=tk.LEFT)
+
+        # แถว 2: ค้นหา EP + สลับเรียงใหม่→เก่า
+        row_filter = tk.Frame(container, bg="#EAF1F8")
+        row_filter.pack(fill=tk.X, pady=(0, 8))
+
+        ttk.Label(row_filter, text="ค้นหา EP:", style="Mica.TLabel").pack(side=tk.LEFT, padx=(0, 6))
+        pl_search_var = tk.StringVar(value="")
+        pl_search_entry = ttk.Entry(row_filter, textvariable=pl_search_var, font=(ff, sz))
+        pl_search_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 12), ipady=1)
+        if hasattr(self, 'context_menu'):
+            pl_search_entry.bind('<Button-3>', self.context_menu.show)
+
+        newest_first_var = tk.BooleanVar(value=getattr(self, "playlist_newest_first", True))
+        chk_newest = tk.Checkbutton(
+            row_filter,
+            text="เอา EP ล่าสุดขึ้นก่อน (ใหม่ → เก่า)",
+            variable=newest_first_var,
+            font=(ff, sz),
+            bg="#EAF1F8",
+            fg="#1E293B",
+            activebackground="#EAF1F8",
+            selectcolor="#FFFFFF",
+            cursor="hand2",
+        )
+        chk_newest.pack(side=tk.LEFT)
+
+        # แถบสถานะ
+        pl_status_var = tk.StringVar(value="พร้อมดึงรายการเพลย์ลิสต์...")
+        ttk.Label(container, textvariable=pl_status_var, style="Mica.TLabel", foreground="#0D4A78").pack(fill=tk.X, pady=(0, 6))
+
+        # ตารางรายการคลิปในเพลย์ลิสต์
+        tree_card = tk.Frame(container, bg="#FFFFFF", highlightthickness=1, highlightbackground="#DCE5EE")
+        tree_card.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
+
+        cols = ("ep", "dur", "title")
+        pl_tree = ttk.Treeview(tree_card, columns=cols, show="headings", selectmode="browse")
+        pl_tree.heading("ep", text="ลำดับ")
+        pl_tree.heading("dur", text="ความยาว")
+        pl_tree.heading("title", text="ชื่อคลิป / โอวาท")
+        pl_tree.column("ep", width=65, anchor=tk.CENTER, stretch=False)
+        pl_tree.column("dur", width=95, anchor=tk.CENTER, stretch=False)
+        pl_tree.column("title", width=600, anchor=tk.W, stretch=True)
+        pl_tree.tag_configure("current_ep", background="#FEF9C3")
+
+        vsb = ttk.Scrollbar(tree_card, orient=tk.VERTICAL, command=pl_tree.yview)
+        pl_tree.configure(yscrollcommand=vsb.set)
+        pl_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        vsb.pack(side=tk.RIGHT, fill=tk.Y)
+
+        # สถานะภายใน dialog
+        state = {"entries": [], "playlist_title": "", "loading": False}
+
+        # หา video_id ที่กำลังเปิดอยู่บนหน้าหลักเพื่อไฮไลต์ไว้ให้เห็น
+        cur_main_vid = ""
+        m_cur = re.search(r'(?:v=|youtu\.be/)([a-zA-Z0-9_-]{11})', self.url_var.get().strip())
+        if m_cur:
+            cur_main_vid = m_cur.group(1)
+
+        def render_list(*_args):
+            if not win.winfo_exists():
+                return
+            self.playlist_newest_first = bool(newest_first_var.get())
+            pl_tree.delete(*pl_tree.get_children())
+            q = pl_search_var.get().strip().lower()
+            items = list(state["entries"])
+            if newest_first_var.get():
+                items.reverse()
+
+            shown = 0
+            for item in items:
+                ep_no = item["ep"]
+                title = item["title"]
+                dur_str = item["dur_str"]
+                vid = item["id"]
+                if q and (q not in title.lower() and q != str(ep_no)):
+                    continue
+                tags = ("current_ep",) if (cur_main_vid and vid == cur_main_vid) else ()
+                pl_tree.insert("", tk.END, iid=vid, values=(ep_no, dur_str, title), tags=tags)
+                shown += 1
+
+            if state["entries"]:
+                pl_name = state["playlist_title"] or "เพลย์ลิสต์"
+                if q:
+                    pl_status_var.set(f"เพลย์ลิสต์: {pl_name} — แสดง {shown} จากทั้งหมด {len(state['entries'])} คลิป (ดับเบิลคลิกเพื่อเลือก)")
+                else:
+                    pl_status_var.set(f"เพลย์ลิสต์: {pl_name} — พบทั้งหมด {len(state['entries'])} คลิป (ดับเบิลคลิกเพื่อดึงคลิปนี้)")
+
+        pl_search_var.trace_add("write", render_list)
+        chk_newest.configure(command=render_list)
+
+        def load_playlist(force_refresh: bool = False):
+            if state["loading"]:
+                return
+            raw_pl = pl_url_var.get().strip()
+            norm_pl = extract_playlist_url(raw_pl)
+            if not norm_pl:
+                messagebox.showwarning(
+                    "ลิงก์เพลย์ลิสต์ไม่ถูกต้อง",
+                    "กรุณาวางลิงก์เพลย์ลิสต์ YouTube (ที่มี ?list=... หรือ &list=...) ครับ",
+                    parent=win
+                )
+                return
+
+            pl_url_var.set(norm_pl)
+            self.last_playlist_url = norm_pl
+            self._save_window_settings()
+
+            if (not force_refresh) and norm_pl in self._playlist_cache:
+                cached = self._playlist_cache[norm_pl]
+                state["entries"] = cached["entries"]
+                state["playlist_title"] = cached["title"]
+                render_list()
+                return
+
+            state["loading"] = True
+            fetch_pl_btn.configure(state=tk.DISABLED, text="กำลังโหลด...")
+            pl_status_var.set("กำลังดึงรายชื่อคลิปทั้งหมดจากเพลย์ลิสต์ YouTube...")
+
+            def _worker():
+                try:
+                    import yt_dlp
+                    ydl_opts = {
+                        "quiet": True,
+                        "no_warnings": True,
+                        "extract_flat": "in_playlist",
+                        "skip_download": True,
+                        "noplaylist": False,
+                        "ignoreerrors": True,
+                    }
+                    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                        info = ydl.extract_info(norm_pl, download=False)
+
+                    if not info:
+                        raise RuntimeError("ไม่พบข้อมูลเพลย์ลิสต์นี้ กรุณาตรวจสอบว่าเพลย์ลิสต์เป็นสาธารณะ (Public/Unlisted)")
+
+                    pl_title = info.get("title") or "YouTube Playlist"
+                    raw_entries = info.get("entries") or []
+                    parsed_entries = []
+                    ep_counter = 0
+                    for ent in raw_entries:
+                        if not ent:
+                            continue
+                        vid = ent.get("id") or ""
+                        title = ent.get("title") or ""
+                        if not vid or title in ("[Deleted video]", "[Private video]"):
+                            continue
+                        ep_counter += 1
+                        dur_val = ent.get("duration")
+                        dur_str = seconds_to_hms(float(dur_val)) if dur_val else "-"
+                        parsed_entries.append({
+                            "ep": ep_counter,
+                            "id": vid,
+                            "url": f"https://www.youtube.com/watch?v={vid}",
+                            "title": title,
+                            "dur_str": dur_str,
+                        })
+
+                    self._playlist_cache[norm_pl] = {
+                        "title": pl_title,
+                        "entries": parsed_entries,
+                    }
+
+                    def _on_ok():
+                        state["loading"] = False
+                        if not win.winfo_exists():
+                            return
+                        fetch_pl_btn.configure(state=tk.NORMAL, text="🔄 ดึงรายการล่าสุด")
+                        state["entries"] = parsed_entries
+                        state["playlist_title"] = pl_title
+                        if not parsed_entries:
+                            pl_status_var.set("ไม่พบคลิปที่เปิดให้ดูได้ในเพลย์ลิสต์นี้")
+                        else:
+                            render_list()
+
+                    self.root.after(0, _on_ok)
+                except Exception as e:
+                    err_msg = str(e)
+
+                    def _on_err():
+                        state["loading"] = False
+                        if not win.winfo_exists():
+                            return
+                        fetch_pl_btn.configure(state=tk.NORMAL, text="🔄 ดึงรายการล่าสุด")
+                        pl_status_var.set("ดึงรายการเพลย์ลิสต์ไม่สำเร็จ")
+                        messagebox.showerror("ดึงเพลย์ลิสต์ไม่สำเร็จ", err_msg, parent=win)
+
+                    self.root.after(0, _on_err)
+
+            threading.Thread(target=_worker, daemon=True).start()
+
+        def update_preset_styles():
+            cur_u = extract_playlist_url(pl_url_var.get().strip()) or pl_url_var.get().strip()
+            for name, (btn, p_url) in preset_buttons.items():
+                if cur_u == p_url:
+                    btn.configure(bg="#0D4A78", fg="#FFFFFF", relief=tk.FLAT)
+                else:
+                    btn.configure(bg="#FFFFFF", fg="#1E293B", relief=tk.SOLID, bd=1)
+
+        def select_preset(preset_url: str):
+            if state["loading"]:
+                return
+            pl_url_var.set(preset_url)
+            update_preset_styles()
+            load_playlist(force_refresh=False)
+
+        for p_name, p_url in PLAYLIST_PRESETS:
+            b = tk.Button(
+                row_presets,
+                text=f"📺 {p_name}",
+                font=(ff, sz, "bold"),
+                bg="#FFFFFF",
+                fg="#1E293B",
+                activebackground="#082F4D",
+                activeforeground="#FFFFFF",
+                relief=tk.SOLID,
+                bd=1,
+                padx=14,
+                pady=4,
+                cursor="hand2",
+                command=lambda u=p_url: select_preset(u),
+            )
+            b.pack(side=tk.LEFT, padx=(0, 6))
+            preset_buttons[p_name] = (b, p_url)
+
+        tk.Label(
+            row_presets,
+            text="(คลิกสลับระหว่าง dmc.tv กับ GBN ได้ทันที หรือวางลิงก์เพลย์ลิสต์อื่นด้านล่าง)",
+            font=(ff, sz - 1),
+            bg="#EAF1F8",
+            fg="#64748B",
+        ).pack(side=tk.LEFT, padx=(6, 0))
+
+        update_preset_styles()
+
+        fetch_pl_btn.configure(command=lambda: (update_preset_styles(), load_playlist(force_refresh=True)))
+        pl_entry.bind("<Return>", lambda e: load_playlist(force_refresh=True))
+        pl_entry.bind("<KP_Enter>", lambda e: load_playlist(force_refresh=True))
+
+        def pick_selected(_event=None):
+            sel = pl_tree.selection()
+            if not sel:
+                messagebox.showinfo("ยังไม่ได้เลือกคลิป", "กรุณาคลิกเลือกคลิปที่ต้องการจากตารางก่อนครับ", parent=win)
+                return
+            vid = sel[0]
+            chosen_url = f"https://www.youtube.com/watch?v={vid}"
+            self.playlist_newest_first = bool(newest_first_var.get())
+            self._save_window_settings()
+            win.destroy()
+            self.url_var.set(chosen_url)
+            self.start_fetch_metadata()
+
+        pl_tree.bind("<Double-1>", pick_selected)
+        pl_tree.bind("<Return>", pick_selected)
+
+        # แถวปุ่มด้านล่าง
+        btn_row = tk.Frame(container, bg="#EAF1F8")
+        btn_row.pack(fill=tk.X)
+
+        tk.Label(
+            btn_row,
+            text="💡 ดับเบิลคลิกที่คลิป หรือเลือกแล้วกดปุ่มด้านขวา (แถบสีเหลืองคือคลิปที่เปิดอยู่ปัจจุบัน)",
+            font=(ff, sz - 1),
+            bg="#EAF1F8",
+            fg="#475569",
+        ).pack(side=tk.LEFT)
+
+        tk.Button(
+            btn_row,
+            text="ปิด",
+            font=(ff, sz),
+            bg="#FFFFFF",
+            fg="#1E293B",
+            relief=tk.SOLID,
+            bd=1,
+            padx=12,
+            pady=4,
+            cursor="hand2",
+            command=win.destroy,
+        ).pack(side=tk.RIGHT, padx=(6, 0))
+
+        tk.Button(
+            btn_row,
+            text="✓ เลือกคลิปนี้ (ดึงข้อมูล)",
+            font=(ff, sz, "bold"),
+            bg="#0D4A78",
+            fg="#FFFFFF",
+            activebackground="#082F4D",
+            activeforeground="#FFFFFF",
+            relief=tk.FLAT,
+            padx=14,
+            pady=5,
+            cursor="hand2",
+            command=pick_selected,
+        ).pack(side=tk.RIGHT)
+
+        # ถ้ามีลิงก์เพลย์ลิสต์อยู่แล้ว ให้ดึงรายการทันทีที่เปิดหน้าต่าง
+        if default_pl and extract_playlist_url(default_pl):
+            win.after(80, lambda: load_playlist(force_refresh=False))
+
     def start_fetch_metadata(self):
         if self.is_working:
             return
@@ -3968,6 +4377,13 @@ class YouTubeCutterApp:
         if os.path.isfile(raw_val):
             self._load_local_file_direct(raw_val)
             return
+
+        # ถ้าผู้ใช้ใส่ลิงก์เพลย์ลิสต์โดยตรง (/playlist?list=...) ให้เปิดหน้าต่างเลือก EP จากเพลย์ลิสต์ทันที
+        if "/playlist" in raw_val.lower() and "list=" in raw_val.lower():
+            pl_url = extract_playlist_url(raw_val)
+            if pl_url:
+                self.open_playlist_picker_dialog(initial_url=pl_url)
+                return
 
         # ตรวจสอบลิงก์ YouTube เบื้องต้น กรณีไอดีคลิปไม่ครบ (Truncated ID)
         match_truncated = re.search(r'(?:v=|youtu\.be/|/shorts/|/embed/|/live/)([a-zA-Z0-9_-]+)', raw_val)
