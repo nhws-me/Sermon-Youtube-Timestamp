@@ -3152,7 +3152,7 @@ class YouTubeCutterApp:
                 try:
                     proc = subprocess.run(
                         [sys.executable, "-m", "pip", "install", "numpy"],
-                        capture_output=True, text=True, **get_subprocess_kwargs()
+                        capture_output=True, text=True, encoding="utf-8", errors="replace", **get_subprocess_kwargs()
                     )
                     if proc.returncode == 0:
                         self.root.after(0, lambda: (
@@ -3375,7 +3375,7 @@ class YouTubeCutterApp:
                 try:
                     proc = subprocess.run(
                         [sys.executable, "-m", "pip", "install", "mediapipe"],
-                        capture_output=True, text=True, **get_subprocess_kwargs()
+                        capture_output=True, text=True, encoding="utf-8", errors="replace", **get_subprocess_kwargs()
                     )
                     if proc.returncode == 0:
                         self.root.after(0, lambda: (
@@ -3611,7 +3611,7 @@ class YouTubeCutterApp:
                 try:
                     proc = subprocess.run(
                         [sys.executable, "-m", "pip", "install", "mediapipe"],
-                        capture_output=True, text=True, **get_subprocess_kwargs()
+                        capture_output=True, text=True, encoding="utf-8", errors="replace", **get_subprocess_kwargs()
                     )
                     if proc.returncode == 0:
                         self.root.after(0, lambda: (
@@ -3846,7 +3846,7 @@ class YouTubeCutterApp:
                     "-show_chapters",
                     file_path
                 ]
-                proc = subprocess.run(cmd, capture_output=True, text=True, **get_subprocess_kwargs())
+                proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", **get_subprocess_kwargs())
                 if proc.returncode == 0 and proc.stdout:
                     data = json.loads(proc.stdout)
                     fmt = data.get("format", {})
@@ -3872,7 +3872,7 @@ class YouTubeCutterApp:
         if ffmpeg_bin and duration <= 0:
             try:
                 cmd = [ffmpeg_bin, "-i", file_path]
-                proc = subprocess.run(cmd, capture_output=True, text=True, **get_subprocess_kwargs())
+                proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", **get_subprocess_kwargs())
                 output = proc.stderr or proc.stdout
                 m = re.search(r'Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)', output)
                 if m:
@@ -4802,7 +4802,7 @@ class YouTubeCutterApp:
             cmd.extend(["-q:v", "2"])
         cmd.append(out_file)
 
-        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **get_subprocess_kwargs())
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **get_subprocess_kwargs())
         if proc.returncode != 0:
             cmd2 = [ffmpeg_bin, "-y", "-i", source_video, "-ss", str(t_sec), "-vframes", "1"]
             if res_choice != "original" and res_choice.isdigit():
@@ -4810,7 +4810,7 @@ class YouTubeCutterApp:
             if ext in ("jpg", "jpeg"):
                 cmd2.extend(["-q:v", "2"])
             cmd2.append(out_file)
-            proc2 = subprocess.run(cmd2, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **get_subprocess_kwargs())
+            proc2 = subprocess.run(cmd2, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **get_subprocess_kwargs())
             if proc2.returncode != 0:
                 raise RuntimeError(f"FFmpeg แคปภาพไม่สำเร็จ: {proc2.stderr[:300]}")
 
@@ -5041,7 +5041,7 @@ class YouTubeCutterApp:
 
                 cmd.append(temp_part_path)
 
-                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **get_subprocess_kwargs())
+                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **get_subprocess_kwargs())
                 self.current_process = proc
                 stdout, stderr = proc.communicate()
                 self.current_process = None
@@ -5080,7 +5080,7 @@ class YouTubeCutterApp:
                     "-c", "copy",
                     merged_output_path
                 ]
-                proc = subprocess.Popen(merge_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **get_subprocess_kwargs())
+                proc = subprocess.Popen(merge_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **get_subprocess_kwargs())
                 self.current_process = proc
                 stdout, stderr = proc.communicate()
                 self.current_process = None

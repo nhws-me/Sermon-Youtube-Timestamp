@@ -1,17 +1,17 @@
 {
   "width": 1698,
-  "height": 1170,
-  "x": 321,
-  "y": 167,
+  "height": 1236,
+  "x": 525,
+  "y": 261,
   "is_maximized": false,
-  "sash_ratio": 0.6517,
+  "sash_ratio": 0.6511,
   "last_jingle_path": "C:\\Users\\kitti\\Downloads\\01_Opening.mp3",
   "jingle_pad_before": 0.0,
-  "jingle_pad_after": 4.0,
+  "jingle_pad_after": 3.0,
   "jingle_threshold": 0.782,
   "music_ai_sensitivity": 0.65,
   "music_ai_min_sec": 25,
   "auto_name_intro4": true,
-  "last_playlist_url": "https://www.youtube.com/playlist?list=PLx1OYdcHUdECQN7S0DYE1yKSh6korrLUS",
-  "playlist_newest_first": true
+  "last_playlist_url": "https://www.youtube.com/playlist?list=PLL7QHYWYVkc9MTS6tPK5BayBhrjGMahcH",
+  "playlist_newest_first": false
 }
