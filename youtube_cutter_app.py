@@ -612,13 +612,19 @@ def load_local_fonts() -> int:
                 if rel != "." and not any(rel.startswith(f) for f in FONT_FOLDERS):
                     continue
                 for fn in files:
-                    if fn.lower().endswith((".ttf", ".otf")):
-                        full_path = os.path.normpath(os.path.join(root_dir, fn))
-                        if full_path not in seen:
-                            seen.add(full_path)
-                            res = ctypes.windll.gdi32.AddFontResourceExW(full_path, FR_PRIVATE, 0)
-                            if res > 0:
-                                loaded += 1
+                    low = fn.lower()
+                    if not low.endswith((".ttf", ".otf")):
+                        continue
+                    # ข้ามไฟล์ VariableFont และ Condensed เพราะ Windows GDI/Tkinter วางตำแหน่งสระ-วรรณยุกต์ไทยเพี้ยนกับ VariableFont
+                    if "variablefont" in low or "variable" in low or "condensed" in low:
+                        continue
+                    # โหลดเฉพาะน้ำหนักมาตรฐาน (Regular / Medium / SemiBold / Bold) เพื่อไม่ให้ซ้ำซ้อน
+                    full_path = os.path.normpath(os.path.join(root_dir, fn))
+                    if full_path not in seen:
+                        seen.add(full_path)
+                        res = ctypes.windll.gdi32.AddFontResourceExW(full_path, FR_PRIVATE, 0)
+                        if res > 0:
+                            loaded += 1
     except Exception:
         pass
     return loaded
@@ -1586,6 +1592,154 @@ class RoundedButton(tk.Canvas):
     config = configure
 
 
+class RoundedDropdown(tk.Canvas):
+    """ปุ่ม Dropdown ขอบโค้งมนสีขาวพร้อมลูกศร ⌄ สไตล์โมเดิร์น (แทน ttk.Combobox ที่เป็นกรอบเหลี่ยมสีเทา)"""
+
+    def __init__(
+        self,
+        parent,
+        textvariable,
+        values,
+        font=("Leelawadee UI", 10),
+        bg="#FFFFFF",
+        fg="#2C1B10",
+        bordercolor="#E5D9C8",
+        hover_bordercolor="#8C5319",
+        hover_bg="#FAF3E8",
+        width=165,
+        height=30,
+        radius=9,
+        command=None,
+    ):
+        try:
+            parent_bg = parent.cget("bg")
+        except Exception:
+            parent_bg = "#FBF7F0"
+
+        self._parent_bg = parent_bg
+        self._var = textvariable
+        self._values = list(values)
+        self._font = font
+        self._bg = bg
+        self._fg = fg
+        self._bordercolor = bordercolor
+        self._hover_border = hover_bordercolor
+        self._hover_bg = hover_bg
+        self._radius = int(radius)
+        self._command = command
+        self._hovered = False
+
+        super().__init__(
+            parent,
+            width=width,
+            height=height,
+            bg=parent_bg,
+            highlightthickness=0,
+            bd=0,
+            cursor="hand2",
+        )
+
+        self._var.trace_add("write", lambda *_: self._draw())
+        self.bind("<Configure>", lambda e: self._draw())
+        self.bind("<Enter>", self._on_enter)
+        self.bind("<Leave>", self._on_leave)
+        self.bind("<Button-1>", self._open_menu)
+
+    def _draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        h = self.winfo_height()
+        if w <= 2 or h <= 2:
+            w = int(float(self.cget("width")))
+            h = int(float(self.cget("height")))
+
+        outline = self._hover_border if self._hovered else self._bordercolor
+        pts = RoundedButton._rounded_rect_points(1, 1, w - 1, h - 1, self._radius)
+        self.create_polygon(pts, fill=self._bg, outline=outline, width=1.2 if self._hovered else 1.0, smooth=False)
+
+        val_text = str(self._var.get())
+        self.create_text(
+            12,
+            h / 2.0,
+            text=val_text,
+            fill=self._fg,
+            font=self._font,
+            anchor=tk.W,
+        )
+
+        # วาดลูกศรเชฟรอนเล็กๆ ด้านขวา (⌄)
+        cx = w - 14
+        cy = h / 2.0
+        self.create_line(
+            cx - 4, cy - 2, cx, cy + 2.5, cx + 4, cy - 2,
+            fill=self._fg, width=1.5, capstyle=tk.ROUND, joinstyle=tk.ROUND
+        )
+
+    def _on_enter(self, _e):
+        self._hovered = True
+        self._draw()
+
+    def _on_leave(self, _e):
+        self._hovered = False
+        self._draw()
+
+    def _open_menu(self, _e=None):
+        menu = tk.Menu(
+            self,
+            tearoff=0,
+            font=self._font,
+            bg=self._bg,
+            fg=self._fg,
+            activebackground=self._hover_bg,
+            activeforeground=self._fg,
+            bd=1,
+            relief=tk.SOLID,
+        )
+        for v in self._values:
+            prefix = "✓ " if v == self._var.get() else "   "
+            menu.add_command(
+                label=f"{prefix}{v}",
+                command=lambda val=v: self._select(val),
+            )
+        x = self.winfo_rootx()
+        y = self.winfo_rooty() + self.winfo_height() + 2
+        try:
+            menu.tk_popup(x, y)
+        finally:
+            menu.grab_release()
+
+    def _select(self, val):
+        self._var.set(val)
+        if self._command:
+            self._command()
+
+    def configure(self, cnf=None, **kw):
+        if isinstance(cnf, dict):
+            kw.update(cnf)
+        if "parent_bg" in kw:
+            self._parent_bg = kw.pop("parent_bg")
+            super().configure(bg=self._parent_bg)
+        if "bg" in kw:
+            self._bg = kw.pop("bg")
+        if "fg" in kw:
+            self._fg = kw.pop("fg")
+        if "bordercolor" in kw:
+            self._bordercolor = kw.pop("bordercolor")
+        if "hover_bordercolor" in kw:
+            self._hover_border = kw.pop("hover_bordercolor")
+        if "hover_bg" in kw:
+            self._hover_bg = kw.pop("hover_bg")
+        if "font" in kw:
+            self._font = kw.pop("font")
+        if "values" in kw:
+            self._values = list(kw.pop("values"))
+        if kw:
+            super().configure(**kw)
+        self._draw()
+
+    config = configure
+
+
 class ToolTip:
     """แสดงบอลลูนข้อความช่วยเหลือ (Tooltip) เมื่อนำเมาส์ไปชี้ที่วิดเจ็ต สไตล์ Windows 11"""
     def __init__(self, widget, text, bg="#1E293B", fg="#F8FAFC", font_size=10, delay=300):
@@ -2022,6 +2176,13 @@ class YouTubeCutterApp:
                     b.configure(parent_bg=bg, bg="#FFFFFF", fg=th["text"], activebackground=th["status_bg"], bordercolor=border)
                 except Exception:
                     pass
+        for c_attr in ("theme_combo", "font_combo"):
+            c = getattr(self, c_attr, None)
+            if c:
+                try:
+                    c.configure(parent_bg=bg, bg="#FFFFFF", fg=th["text"], bordercolor=border, hover_bordercolor=secondary, hover_bg=th["status_bg"])
+                except Exception:
+                    pass
         if hasattr(self, "outline_btns"):
             for b in self.outline_btns:
                 try:
@@ -2126,6 +2287,13 @@ class YouTubeCutterApp:
                 self.del_seg_btn.configure(font=(ff, sz - 1))
             except Exception:
                 pass
+        for c_attr in ("theme_combo", "font_combo"):
+            c = getattr(self, c_attr, None)
+            if c:
+                try:
+                    c.configure(font=(ff, sz - 1))
+                except Exception:
+                    pass
 
     def _build_ui(self):
         ff = self.font_family
@@ -2214,18 +2382,24 @@ class YouTubeCutterApp:
         font_ctrl.pack(side=tk.RIGHT, anchor=tk.NE)
         self.font_ctrl = font_ctrl
 
-        # Dropdown เลือกธีมสี
+        # Dropdown เลือกธีมสี (ขอบโค้งมนสีขาวสไตล์โมเดิร์น)
         self.theme_var = tk.StringVar(value=self.theme_name)
-        self.theme_combo = ttk.Combobox(
+        self.theme_combo = RoundedDropdown(
             font_ctrl,
             textvariable=self.theme_var,
             values=list(THEMES.keys()),
-            state="readonly",
-            width=18,
-            font=(ff, sz - 1)
+            font=(ff, sz - 1),
+            bg="#FFFFFF",
+            fg=th["text"],
+            bordercolor=th["border"],
+            hover_bordercolor=th["secondary"],
+            hover_bg=th["status_bg"],
+            width=172,
+            height=29,
+            radius=8,
+            command=self.on_theme_changed,
         )
         self.theme_combo.pack(side=tk.LEFT, padx=(0, 5))
-        self.theme_combo.bind("<<ComboboxSelected>>", self.on_theme_changed)
         ToolTip(self.theme_combo, "เปลี่ยนธีมสีของโปรแกรม")
 
         # Dropdown เลือกฟอนต์ (IBM Plex Sans Thai / Noto Sans Thai / Noto Serif Thai / Sarabun)
@@ -2233,16 +2407,22 @@ class YouTubeCutterApp:
         if self.font_family not in font_list:
             font_list.append(self.font_family)
         self.font_var = tk.StringVar(value=self.font_family)
-        self.font_combo = ttk.Combobox(
+        self.font_combo = RoundedDropdown(
             font_ctrl,
             textvariable=self.font_var,
             values=font_list,
-            state="readonly",
-            width=18,
-            font=(ff, sz - 1)
+            font=(ff, sz - 1),
+            bg="#FFFFFF",
+            fg=th["text"],
+            bordercolor=th["border"],
+            hover_bordercolor=th["secondary"],
+            hover_bg=th["status_bg"],
+            width=168,
+            height=29,
+            radius=8,
+            command=self.on_font_changed,
         )
         self.font_combo.pack(side=tk.LEFT, padx=(0, 5))
-        self.font_combo.bind("<<ComboboxSelected>>", self.on_font_changed)
         ToolTip(self.font_combo, "เลือกฟอนต์ภาษาไทย (รองรับโฟลเดอร์ฟอนต์ข้างไฟล์ .py อัตโนมัติ)")
 
         self.font_dec_btn = RoundedButton(
