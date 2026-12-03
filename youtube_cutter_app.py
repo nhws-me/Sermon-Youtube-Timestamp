@@ -4011,13 +4011,32 @@ class YouTubeCutterApp:
 
         win = tk.Toplevel(self.root)
         win.title("📋 เลือกคลิปจากเพลย์ลิสต์ YouTube (Playlist Picker)")
-        win.geometry("820x580")
-        win.minsize(660, 440)
+        win_w, win_h = 840, 560
+        win.minsize(680, 440)
         win.transient(self.root)
         win.grab_set()
 
+        # จัดตำแหน่งหน้าต่างให้อยู่กลางจอ/กลางหน้าต่างหลักเสมอ (ป้องกันแถบหัวหน้าต่างหลุดไปอยู่ใต้ Taskbar ด้านบน)
+        self.root.update_idletasks()
+        scr_w = win.winfo_screenwidth()
+        scr_h = win.winfo_screenheight()
+        rx = self.root.winfo_rootx()
+        ry = self.root.winfo_rooty()
+        rw = self.root.winfo_width()
+        rh = self.root.winfo_height()
+        if rw > 100 and rh > 100:
+            px = rx + (rw - win_w) // 2
+            py = ry + (rh - win_h) // 2
+        else:
+            px = (scr_w - win_w) // 2
+            py = (scr_h - win_h) // 2
+        px = max(20, min(scr_w - win_w - 20, px))
+        py = max(60, min(scr_h - win_h - 60, py))
+        win.geometry(f"{win_w}x{win_h}+{px}+{py}")
+
         apply_app_icon(win)
         apply_windows_fluent_titlebar(win)
+        win.bind("<Escape>", lambda e: win.destroy())
 
         ff = self.font_family
         sz = self.base_font_size
@@ -4025,8 +4044,7 @@ class YouTubeCutterApp:
         container = ttk.Frame(win, padding=12)
         container.pack(fill=tk.BOTH, expand=True)
 
-        # กำหนดลิงก์เพลย์ลิสต์เริ่มต้น (ลำดับ: initial_url -> พารามิเตอร์ list= ในช่อง URL หลัก -> ลิงก์เพลย์ลิสต์ล่าสุดที่จำไว้)
-        default_pl = ""
+        # กำหนดลิงก์เพลย์ลิสต์เริ่มต้น
         if initial_url:
             default_pl = extract_playlist_url(initial_url) or initial_url.strip()
         else:
@@ -4034,63 +4052,100 @@ class YouTubeCutterApp:
             cur_main_pl = extract_playlist_url(self.url_var.get().strip())
             default_pl = saved_pl or cur_main_pl
 
-        # แถว 0: ปุ่มเลือกเพลย์ลิสต์ประจำ (dmc.tv / GBN)
-        row_presets = tk.Frame(container, bg="#EAF1F8")
-        row_presets.pack(fill=tk.X, pady=(0, 8))
+        # แถว 1: ลิงก์ช่อง dmc.tv | GBN + ช่อง URL เพลย์ลิสต์ + ปุ่มไอคอน Refresh
+        row_top = tk.Frame(container, bg="#EAF1F8")
+        row_top.pack(fill=tk.X, pady=(0, 8))
 
-        ttk.Label(row_presets, text="เลือกช่อง:", style="Mica.TLabel", font=(ff, sz, "bold")).pack(side=tk.LEFT, padx=(0, 8))
-        preset_buttons = {}
+        preset_links = {}
+        for p_name, p_url in PLAYLIST_PRESETS:
+            lbl_link = tk.Label(
+                row_top,
+                text=p_name,
+                font=(ff, sz + 1, "bold underline"),
+                bg="#EAF1F8",
+                fg="#64748B",
+                cursor="hand2",
+                padx=4,
+                pady=2,
+            )
+            lbl_link.pack(side=tk.LEFT, padx=(0, 8))
+            preset_links[p_name] = (lbl_link, p_url)
 
-        # แถว 1: ช่องลิงก์เพลย์ลิสต์ + ปุ่มดึงรายการ
-        row_pl = tk.Frame(container, bg="#EAF1F8")
-        row_pl.pack(fill=tk.X, pady=(0, 8))
-
-        ttk.Label(row_pl, text="ลิงก์เพลย์ลิสต์:", style="Mica.TLabel").pack(side=tk.LEFT, padx=(0, 6))
         pl_url_var = tk.StringVar(value=default_pl)
-        pl_entry = ttk.Entry(row_pl, textvariable=pl_url_var, font=(ff, sz))
-        pl_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6), ipady=2)
-        if hasattr(self, 'context_menu'):
-            pl_entry.bind('<Button-3>', self.context_menu.show)
+        pl_entry = ttk.Entry(row_top, textvariable=pl_url_var, font=(ff, sz))
+        pl_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(4, 6), ipady=2)
+        if hasattr(self, "context_menu"):
+            pl_entry.bind("<Button-3>", self.context_menu.show)
 
         fetch_pl_btn = tk.Button(
-            row_pl,
-            text="🔄 ดึงรายการล่าสุด",
-            font=(ff, sz, "bold"),
+            row_top,
+            text="🔄",
+            font=(ff, sz + 1, "bold"),
             bg="#0369A1",
             fg="#FFFFFF",
             activebackground="#075985",
             activeforeground="#FFFFFF",
             relief=tk.FLAT,
-            padx=12,
-            pady=4,
+            padx=9,
+            pady=2,
             cursor="hand2",
         )
         fetch_pl_btn.pack(side=tk.LEFT)
+        ToolTip(fetch_pl_btn, "ดึงรายการล่าสุดจากเพลย์ลิสต์")
 
-        # แถว 2: ค้นหา EP + สลับเรียงใหม่→เก่า
+        # แถว 2: ค้นหา EP + ปุ่มสลับ 1>9 / 9>1 + ปุ่ม ✓ เลือกคลิปนี้ (ดึงข้อมูล)
         row_filter = tk.Frame(container, bg="#EAF1F8")
         row_filter.pack(fill=tk.X, pady=(0, 8))
 
         ttk.Label(row_filter, text="ค้นหา EP:", style="Mica.TLabel").pack(side=tk.LEFT, padx=(0, 6))
         pl_search_var = tk.StringVar(value="")
         pl_search_entry = ttk.Entry(row_filter, textvariable=pl_search_var, font=(ff, sz))
-        pl_search_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 12), ipady=1)
-        if hasattr(self, 'context_menu'):
-            pl_search_entry.bind('<Button-3>', self.context_menu.show)
+        pl_search_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8), ipady=2)
+        if hasattr(self, "context_menu"):
+            pl_search_entry.bind("<Button-3>", self.context_menu.show)
 
-        newest_first_var = tk.BooleanVar(value=getattr(self, "playlist_newest_first", True))
-        chk_newest = tk.Checkbutton(
+        # ค่าตั้งต้นการเรียง: dmc.tv -> 1>9 (False), GBN -> 9>1 (True)
+        dmc_url = PLAYLIST_PRESETS[0][1]
+        gbn_url = PLAYLIST_PRESETS[1][1]
+        if default_pl == dmc_url:
+            init_desc = False
+        elif default_pl == gbn_url:
+            init_desc = True
+        else:
+            init_desc = bool(getattr(self, "playlist_newest_first", True))
+
+        sort_desc_var = tk.BooleanVar(value=init_desc)
+
+        sort_toggle_btn = tk.Button(
             row_filter,
-            text="เอา EP ล่าสุดขึ้นก่อน (ใหม่ → เก่า)",
-            variable=newest_first_var,
-            font=(ff, sz),
-            bg="#EAF1F8",
+            text="9>1" if init_desc else "1>9",
+            font=(ff, sz, "bold"),
+            bg="#FFFFFF",
             fg="#1E293B",
-            activebackground="#EAF1F8",
-            selectcolor="#FFFFFF",
+            activebackground="#F1F5F9",
+            relief=tk.SOLID,
+            bd=1,
+            padx=10,
+            pady=3,
             cursor="hand2",
         )
-        chk_newest.pack(side=tk.LEFT)
+        sort_toggle_btn.pack(side=tk.LEFT, padx=(0, 6))
+        ToolTip(sort_toggle_btn, "สลับการเรียงลำดับ: 1>9 (เลขน้อยขึ้นก่อน) หรือ 9>1 (เลขมากขึ้นก่อน)")
+
+        pick_btn = tk.Button(
+            row_filter,
+            text="✓ เลือกคลิปนี้ (ดึงข้อมูล)",
+            font=(ff, sz, "bold"),
+            bg="#0D4A78",
+            fg="#FFFFFF",
+            activebackground="#082F4D",
+            activeforeground="#FFFFFF",
+            relief=tk.FLAT,
+            padx=12,
+            pady=4,
+            cursor="hand2",
+        )
+        pick_btn.pack(side=tk.LEFT)
 
         # แถบสถานะ
         pl_status_var = tk.StringVar(value="พร้อมดึงรายการเพลย์ลิสต์...")
@@ -4098,7 +4153,7 @@ class YouTubeCutterApp:
 
         # ตารางรายการคลิปในเพลย์ลิสต์
         tree_card = tk.Frame(container, bg="#FFFFFF", highlightthickness=1, highlightbackground="#DCE5EE")
-        tree_card.pack(fill=tk.BOTH, expand=True, pady=(0, 10))
+        tree_card.pack(fill=tk.BOTH, expand=True)
 
         cols = ("ep", "dur", "title")
         pl_tree = ttk.Treeview(tree_card, columns=cols, show="headings", selectmode="browse")
@@ -4107,7 +4162,7 @@ class YouTubeCutterApp:
         pl_tree.heading("title", text="ชื่อคลิป / โอวาท")
         pl_tree.column("ep", width=65, anchor=tk.CENTER, stretch=False)
         pl_tree.column("dur", width=95, anchor=tk.CENTER, stretch=False)
-        pl_tree.column("title", width=600, anchor=tk.W, stretch=True)
+        pl_tree.column("title", width=620, anchor=tk.W, stretch=True)
         pl_tree.tag_configure("current_ep", background="#FEF9C3")
 
         vsb = ttk.Scrollbar(tree_card, orient=tk.VERTICAL, command=pl_tree.yview)
@@ -4124,14 +4179,18 @@ class YouTubeCutterApp:
         if m_cur:
             cur_main_vid = m_cur.group(1)
 
+        def update_sort_btn_label():
+            sort_toggle_btn.configure(text="9>1" if sort_desc_var.get() else "1>9")
+
         def render_list(*_args):
             if not win.winfo_exists():
                 return
-            self.playlist_newest_first = bool(newest_first_var.get())
+            self.playlist_newest_first = bool(sort_desc_var.get())
+            update_sort_btn_label()
             pl_tree.delete(*pl_tree.get_children())
             q = pl_search_var.get().strip().lower()
             items = list(state["entries"])
-            if newest_first_var.get():
+            if sort_desc_var.get():
                 items.reverse()
 
             shown = 0
@@ -4153,8 +4212,12 @@ class YouTubeCutterApp:
                 else:
                     pl_status_var.set(f"เพลย์ลิสต์: {pl_name} — พบทั้งหมด {len(state['entries'])} คลิป (ดับเบิลคลิกเพื่อดึงคลิปนี้)")
 
+        def toggle_sort():
+            sort_desc_var.set(not sort_desc_var.get())
+            render_list()
+
+        sort_toggle_btn.configure(command=toggle_sort)
         pl_search_var.trace_add("write", render_list)
-        chk_newest.configure(command=render_list)
 
         def load_playlist(force_refresh: bool = False):
             if state["loading"]:
@@ -4181,7 +4244,7 @@ class YouTubeCutterApp:
                 return
 
             state["loading"] = True
-            fetch_pl_btn.configure(state=tk.DISABLED, text="กำลังโหลด...")
+            fetch_pl_btn.configure(state=tk.DISABLED)
             pl_status_var.set("กำลังดึงรายชื่อคลิปทั้งหมดจากเพลย์ลิสต์ YouTube...")
 
             def _worker():
@@ -4232,7 +4295,7 @@ class YouTubeCutterApp:
                         state["loading"] = False
                         if not win.winfo_exists():
                             return
-                        fetch_pl_btn.configure(state=tk.NORMAL, text="🔄 ดึงรายการล่าสุด")
+                        fetch_pl_btn.configure(state=tk.NORMAL)
                         state["entries"] = parsed_entries
                         state["playlist_title"] = pl_title
                         if not parsed_entries:
@@ -4248,7 +4311,7 @@ class YouTubeCutterApp:
                         state["loading"] = False
                         if not win.winfo_exists():
                             return
-                        fetch_pl_btn.configure(state=tk.NORMAL, text="🔄 ดึงรายการล่าสุด")
+                        fetch_pl_btn.configure(state=tk.NORMAL)
                         pl_status_var.set("ดึงรายการเพลย์ลิสต์ไม่สำเร็จ")
                         messagebox.showerror("ดึงเพลย์ลิสต์ไม่สำเร็จ", err_msg, parent=win)
 
@@ -4258,51 +4321,33 @@ class YouTubeCutterApp:
 
         def update_preset_styles():
             cur_u = extract_playlist_url(pl_url_var.get().strip()) or pl_url_var.get().strip()
-            for name, (btn, p_url) in preset_buttons.items():
+            for name, (lbl_w, p_url) in preset_links.items():
                 if cur_u == p_url:
-                    btn.configure(bg="#0D4A78", fg="#FFFFFF", relief=tk.FLAT)
+                    lbl_w.configure(fg="#0D4A78")
                 else:
-                    btn.configure(bg="#FFFFFF", fg="#1E293B", relief=tk.SOLID, bd=1)
+                    lbl_w.configure(fg="#64748B")
 
-        def select_preset(preset_url: str):
+        def select_preset(preset_name: str, preset_url: str):
             if state["loading"]:
                 return
             pl_url_var.set(preset_url)
+            # ตั้งค่าเรียงอัตโนมัติ: DMC -> 1>9 (False), GBN -> 9>1 (True)
+            if preset_url == dmc_url:
+                sort_desc_var.set(False)
+            elif preset_url == gbn_url:
+                sort_desc_var.set(True)
+            update_sort_btn_label()
             update_preset_styles()
             load_playlist(force_refresh=False)
 
-        for p_name, p_url in PLAYLIST_PRESETS:
-            b = tk.Button(
-                row_presets,
-                text=f"📺 {p_name}",
-                font=(ff, sz, "bold"),
-                bg="#FFFFFF",
-                fg="#1E293B",
-                activebackground="#082F4D",
-                activeforeground="#FFFFFF",
-                relief=tk.SOLID,
-                bd=1,
-                padx=14,
-                pady=4,
-                cursor="hand2",
-                command=lambda u=p_url: select_preset(u),
-            )
-            b.pack(side=tk.LEFT, padx=(0, 6))
-            preset_buttons[p_name] = (b, p_url)
-
-        tk.Label(
-            row_presets,
-            text="(คลิกสลับระหว่าง dmc.tv กับ GBN ได้ทันที หรือวางลิงก์เพลย์ลิสต์อื่นด้านล่าง)",
-            font=(ff, sz - 1),
-            bg="#EAF1F8",
-            fg="#64748B",
-        ).pack(side=tk.LEFT, padx=(6, 0))
+        for p_name, (lbl_w, p_url) in preset_links.items():
+            lbl_w.bind("<Button-1>", lambda e, n=p_name, u=p_url: select_preset(n, u))
 
         update_preset_styles()
 
         fetch_pl_btn.configure(command=lambda: (update_preset_styles(), load_playlist(force_refresh=True)))
-        pl_entry.bind("<Return>", lambda e: load_playlist(force_refresh=True))
-        pl_entry.bind("<KP_Enter>", lambda e: load_playlist(force_refresh=True))
+        pl_entry.bind("<Return>", lambda e: (update_preset_styles(), load_playlist(force_refresh=True)))
+        pl_entry.bind("<KP_Enter>", lambda e: (update_preset_styles(), load_playlist(force_refresh=True)))
 
         def pick_selected(_event=None):
             sel = pl_tree.selection()
@@ -4311,55 +4356,15 @@ class YouTubeCutterApp:
                 return
             vid = sel[0]
             chosen_url = f"https://www.youtube.com/watch?v={vid}"
-            self.playlist_newest_first = bool(newest_first_var.get())
+            self.playlist_newest_first = bool(sort_desc_var.get())
             self._save_window_settings()
             win.destroy()
             self.url_var.set(chosen_url)
             self.start_fetch_metadata()
 
+        pick_btn.configure(command=pick_selected)
         pl_tree.bind("<Double-1>", pick_selected)
         pl_tree.bind("<Return>", pick_selected)
-
-        # แถวปุ่มด้านล่าง
-        btn_row = tk.Frame(container, bg="#EAF1F8")
-        btn_row.pack(fill=tk.X)
-
-        tk.Label(
-            btn_row,
-            text="💡 ดับเบิลคลิกที่คลิป หรือเลือกแล้วกดปุ่มด้านขวา (แถบสีเหลืองคือคลิปที่เปิดอยู่ปัจจุบัน)",
-            font=(ff, sz - 1),
-            bg="#EAF1F8",
-            fg="#475569",
-        ).pack(side=tk.LEFT)
-
-        tk.Button(
-            btn_row,
-            text="ปิด",
-            font=(ff, sz),
-            bg="#FFFFFF",
-            fg="#1E293B",
-            relief=tk.SOLID,
-            bd=1,
-            padx=12,
-            pady=4,
-            cursor="hand2",
-            command=win.destroy,
-        ).pack(side=tk.RIGHT, padx=(6, 0))
-
-        tk.Button(
-            btn_row,
-            text="✓ เลือกคลิปนี้ (ดึงข้อมูล)",
-            font=(ff, sz, "bold"),
-            bg="#0D4A78",
-            fg="#FFFFFF",
-            activebackground="#082F4D",
-            activeforeground="#FFFFFF",
-            relief=tk.FLAT,
-            padx=14,
-            pady=5,
-            cursor="hand2",
-            command=pick_selected,
-        ).pack(side=tk.RIGHT)
 
         # ถ้ามีลิงก์เพลย์ลิสต์อยู่แล้ว ให้ดึงรายการทันทีที่เปิดหน้าต่าง
         if default_pl and extract_playlist_url(default_pl):
