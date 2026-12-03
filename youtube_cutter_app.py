@@ -4052,9 +4052,15 @@ class YouTubeCutterApp:
             cur_main_pl = extract_playlist_url(self.url_var.get().strip())
             default_pl = saved_pl or cur_main_pl
 
-        # แถว 1: ลิงก์ช่อง dmc.tv | GBN + ช่อง URL เพลย์ลิสต์ + ปุ่มไอคอน Refresh
+        # แถว 1: ช่อง URL เพลย์ลิสต์ + ลิงก์ช่อง dmc.tv | GBN + ปุ่มไอคอน Refresh
         row_top = tk.Frame(container, bg="#EAF1F8")
         row_top.pack(fill=tk.X, pady=(0, 8))
+
+        pl_url_var = tk.StringVar(value=default_pl)
+        pl_entry = ttk.Entry(row_top, textvariable=pl_url_var, font=(ff, sz))
+        pl_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8), ipady=2)
+        if hasattr(self, "context_menu"):
+            pl_entry.bind("<Button-3>", self.context_menu.show)
 
         preset_links = {}
         for p_name, p_url in PLAYLIST_PRESETS:
@@ -4068,14 +4074,8 @@ class YouTubeCutterApp:
                 padx=4,
                 pady=2,
             )
-            lbl_link.pack(side=tk.LEFT, padx=(0, 8))
+            lbl_link.pack(side=tk.LEFT, padx=(0, 6))
             preset_links[p_name] = (lbl_link, p_url)
-
-        pl_url_var = tk.StringVar(value=default_pl)
-        pl_entry = ttk.Entry(row_top, textvariable=pl_url_var, font=(ff, sz))
-        pl_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(4, 6), ipady=2)
-        if hasattr(self, "context_menu"):
-            pl_entry.bind("<Button-3>", self.context_menu.show)
 
         fetch_pl_btn = tk.Button(
             row_top,
