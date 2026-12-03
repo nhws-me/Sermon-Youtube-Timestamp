@@ -481,6 +481,149 @@ def detect_jingle_occurrences(
     return peaks, src_dur, tpl_dur
 
 
+FONT_FOLDERS = [
+    "IBM_Plex_Sans_Thai",
+    "Noto_Sans_Thai",
+    "Noto_Serif_Thai",
+    "Sarabun",
+    "fonts",
+]
+
+FONT_CHOICES = [
+    "IBM Plex Sans Thai",
+    "Noto Sans Thai",
+    "Noto Serif Thai",
+    "Sarabun",
+    "Leelawadee UI",
+]
+
+THEMES = {
+    "Dhamma (น้ำตาลทอง)": {
+        "bg": "#FBF7F0",
+        "card_bg": "#FFFFFF",
+        "border": "#E5D9C8",
+        "text": "#2C1B10",
+        "muted": "#7A6352",
+        "header_fg": "#4A2711",
+        "primary": "#5C3217",
+        "primary_hover": "#422310",
+        "secondary": "#8C5319",
+        "secondary_hover": "#6E3F11",
+        "accent": "#B87D2B",
+        "accent_hover": "#96631E",
+        "table_header_bg": "#5C3217",
+        "table_header_fg": "#FFFFFF",
+        "table_active_bg": "#38BDF8",
+        "table_active_fg": "#0F172A",
+        "checked_bg": "#FEF9C3",
+        "sub_box_bg": "#FAF3E8",
+        "sub_box_border": "#E5D5BE",
+        "status_bg": "#F5EFE6",
+    },
+    "Fluent (ฟ้าคราม)": {
+        "bg": "#EAF1F8",
+        "card_bg": "#FFFFFF",
+        "border": "#DCE5EE",
+        "text": "#1E293B",
+        "muted": "#64748B",
+        "header_fg": "#0F172A",
+        "primary": "#0D4A78",
+        "primary_hover": "#082F4D",
+        "secondary": "#2B5B84",
+        "secondary_hover": "#1E3E5B",
+        "accent": "#0E8388",
+        "accent_hover": "#0B666A",
+        "table_header_bg": "#F1F5F9",
+        "table_header_fg": "#1E293B",
+        "table_active_bg": "#D6E8FA",
+        "table_active_fg": "#0D4A78",
+        "checked_bg": "#FEF9C3",
+        "sub_box_bg": "#F8FAFC",
+        "sub_box_border": "#CBD5E1",
+        "status_bg": "#F8FAFC",
+    },
+    "Forest (เขียวใบไม้)": {
+        "bg": "#F2F7F4",
+        "card_bg": "#FFFFFF",
+        "border": "#D1E2D8",
+        "text": "#14291E",
+        "muted": "#526E5E",
+        "header_fg": "#143D27",
+        "primary": "#1B5E3A",
+        "primary_hover": "#13452A",
+        "secondary": "#2E7D52",
+        "secondary_hover": "#225E3D",
+        "accent": "#0F766E",
+        "accent_hover": "#115E59",
+        "table_header_bg": "#1B5E3A",
+        "table_header_fg": "#FFFFFF",
+        "table_active_bg": "#BAE6FD",
+        "table_active_fg": "#0F172A",
+        "checked_bg": "#FEF9C3",
+        "sub_box_bg": "#EDF5F0",
+        "sub_box_border": "#C6DDD0",
+        "status_bg": "#EAF3EE",
+    },
+    "Slate (เทาเข้มมินิมอล)": {
+        "bg": "#F1F5F9",
+        "card_bg": "#FFFFFF",
+        "border": "#CBD5E1",
+        "text": "#0F172A",
+        "muted": "#64748B",
+        "header_fg": "#0F172A",
+        "primary": "#334155",
+        "primary_hover": "#1E293B",
+        "secondary": "#475569",
+        "secondary_hover": "#334155",
+        "accent": "#0284C7",
+        "accent_hover": "#0369A1",
+        "table_header_bg": "#334155",
+        "table_header_fg": "#FFFFFF",
+        "table_active_bg": "#BAE6FD",
+        "table_active_fg": "#0F172A",
+        "checked_bg": "#FEF9C3",
+        "sub_box_bg": "#F8FAFC",
+        "sub_box_border": "#CBD5E1",
+        "status_bg": "#F1F5F9",
+    },
+}
+
+
+def load_local_fonts() -> int:
+    """ลงทะเบียนไฟล์ฟอนต์ .ttf/.otf จากโฟลเดอร์ข้างๆ .py (IBM_Plex_Sans_Thai, Noto_Sans_Thai, Noto_Serif_Thai, Sarabun) ให้ Tkinter บน Windows ใช้งานได้ทันทีโดยไม่ต้องติดตั้งลงเครื่อง"""
+    if not sys.platform.startswith("win"):
+        return 0
+    loaded = 0
+    try:
+        import ctypes
+        FR_PRIVATE = 0x10
+        app_dir = get_app_dir()
+        search_dirs = [app_dir]
+        for folder in FONT_FOLDERS:
+            p = os.path.join(app_dir, folder)
+            if os.path.isdir(p):
+                search_dirs.append(p)
+
+        seen = set()
+        for base in search_dirs:
+            for root_dir, _dirs, files in os.walk(base):
+                # จำกัดความลึกไม่ให้สแกนโฟลเดอร์อื่นที่ไม่เกี่ยวข้อง
+                rel = os.path.relpath(root_dir, app_dir)
+                if rel != "." and not any(rel.startswith(f) for f in FONT_FOLDERS):
+                    continue
+                for fn in files:
+                    if fn.lower().endswith((".ttf", ".otf")):
+                        full_path = os.path.normpath(os.path.join(root_dir, fn))
+                        if full_path not in seen:
+                            seen.add(full_path)
+                            res = ctypes.windll.gdi32.AddFontResourceExW(full_path, FR_PRIVATE, 0)
+                            if res > 0:
+                                loaded += 1
+    except Exception:
+        pass
+    return loaded
+
+
 PLAYLIST_PRESETS = [
     ("dmc.tv", "https://www.youtube.com/playlist?list=PLL7QHYWYVkc9MTS6tPK5BayBhrjGMahcH"),
     ("GBN", "https://www.youtube.com/playlist?list=PLx1OYdcHUdECQN7S0DYE1yKSh6korrLUS"),
@@ -1221,6 +1364,228 @@ class UniversalContextMenu:
             do_widget_select_all(self.target_widget)
 
 
+class RoundedButton(tk.Canvas):
+    """ปุ่มกดขอบโค้งมนสไตล์โมเดิร์น (Drop-in replacement สำหรับ tk.Button รองรับ hover, textvariable, state และเปลี่ยนธีม/ฟอนต์สด)"""
+
+    def __init__(
+        self,
+        parent,
+        text="",
+        textvariable=None,
+        font=("Leelawadee UI", 11),
+        bg="#FFFFFF",
+        fg="#1E293B",
+        activebackground="#F1F5F9",
+        activeforeground=None,
+        bordercolor="",
+        bd=0,
+        relief=None,
+        highlightthickness=0,
+        padx=10,
+        pady=4,
+        radius=9,
+        cursor="hand2",
+        state=tk.NORMAL,
+        command=None,
+        **kwargs,
+    ):
+        try:
+            parent_bg = parent.cget("bg")
+        except Exception:
+            parent_bg = "#FFFFFF"
+
+        self._parent_bg = parent_bg
+        self._bg = bg
+        self._fg = fg
+        self._hover_bg = activebackground or bg
+        self._hover_fg = activeforeground or fg
+        self._bd = int(bd or 0)
+        self._bordercolor = bordercolor or ("#D6C7B2" if self._bd > 0 else "")
+        self._font = font
+        self._padx = int(padx)
+        self._pady = int(pady)
+        self._radius = int(radius)
+        self._state = state
+        self._command = command
+        self._hovered = False
+        self._pressed = False
+        self._textvariable = textvariable
+        self._text = textvariable.get() if textvariable is not None else str(text)
+        self._cursor = cursor
+
+        super().__init__(
+            parent,
+            bg=parent_bg,
+            highlightthickness=0,
+            bd=0,
+            cursor=cursor if state != tk.DISABLED else "arrow",
+        )
+
+        self._recalc_size()
+
+        if self._textvariable is not None:
+            self._textvariable.trace_add("write", self._on_var_changed)
+
+        self.bind("<Configure>", lambda e: self._draw())
+        self.bind("<Enter>", self._on_enter)
+        self.bind("<Leave>", self._on_leave)
+        self.bind("<ButtonPress-1>", self._on_press)
+        self.bind("<ButtonRelease-1>", self._on_release)
+
+    def _on_var_changed(self, *_args):
+        if self._textvariable is not None:
+            self._text = self._textvariable.get()
+            self._recalc_size()
+            self._draw()
+
+    def _measure_font(self):
+        try:
+            f_spec = self._font
+            if isinstance(f_spec, tuple):
+                fam = f_spec[0]
+                sz = int(f_spec[1]) if len(f_spec) > 1 else 11
+                weight = "bold" if (len(f_spec) > 2 and "bold" in str(f_spec[2]).lower()) else "normal"
+                f_obj = tkfont.Font(family=fam, size=sz, weight=weight)
+            else:
+                f_obj = tkfont.Font(font=f_spec)
+            tw = f_obj.measure(self._text or " ")
+            th = f_obj.metrics("linespace")
+            return tw, th
+        except Exception:
+            return max(40, len(self._text) * 9), 20
+
+    def _recalc_size(self):
+        tw, th = self._measure_font()
+        w = max(28, tw + self._padx * 2 + 6)
+        h = max(24, th + self._pady * 2 + 4)
+        super().configure(width=w, height=h)
+
+    @staticmethod
+    def _rounded_rect_points(x1, y1, x2, y2, r, steps=8):
+        r = max(1.0, min(float(r), (x2 - x1) / 2.0, (y2 - y1) / 2.0))
+        pts = []
+        # Top-right, Bottom-right, Bottom-left, Top-left
+        corners = [
+            (x2 - r, y1 + r, -math.pi / 2, 0.0),
+            (x2 - r, y2 - r, 0.0, math.pi / 2),
+            (x1 + r, y2 - r, math.pi / 2, math.pi),
+            (x1 + r, y1 + r, math.pi, 3 * math.pi / 2),
+        ]
+        for cx, cy, a0, a1 in corners:
+            for k in range(steps + 1):
+                ang = a0 + (a1 - a0) * (k / steps)
+                pts.append(cx + r * math.cos(ang))
+                pts.append(cy + r * math.sin(ang))
+        return pts
+
+    def _draw(self):
+        self.delete("all")
+        w = self.winfo_width()
+        h = self.winfo_height()
+        if w <= 2 or h <= 2:
+            w = int(float(self.cget("width")))
+            h = int(float(self.cget("height")))
+
+        disabled = (self._state == tk.DISABLED)
+        if disabled:
+            fill = "#E2E8F0" if self._bd == 0 else "#F8FAFC"
+            fg = "#94A3B8"
+            outline = self._bordercolor if self._bd > 0 else ""
+        elif self._pressed or self._hovered:
+            fill = self._hover_bg
+            fg = self._hover_fg
+            outline = self._bordercolor if self._bd > 0 else ""
+        else:
+            fill = self._bg
+            fg = self._fg
+            outline = self._bordercolor if self._bd > 0 else ""
+
+        pad = 1 if self._bd > 0 else 0.5
+        pts = self._rounded_rect_points(pad, pad, w - pad, h - pad, self._radius)
+        self.create_polygon(
+            pts,
+            fill=fill,
+            outline=outline,
+            width=self._bd if outline else 0,
+            smooth=False,
+        )
+        self.create_text(
+            w / 2.0,
+            h / 2.0,
+            text=self._text,
+            fill=fg,
+            font=self._font,
+            anchor=tk.CENTER,
+        )
+
+    def _on_enter(self, _e):
+        if self._state != tk.DISABLED:
+            self._hovered = True
+            self._draw()
+
+    def _on_leave(self, _e):
+        self._hovered = False
+        self._pressed = False
+        self._draw()
+
+    def _on_press(self, _e):
+        if self._state != tk.DISABLED:
+            self._pressed = True
+            self._draw()
+
+    def _on_release(self, e):
+        was_pressed = self._pressed
+        self._pressed = False
+        self._draw()
+        if was_pressed and self._state != tk.DISABLED and self._command:
+            w, h = self.winfo_width(), self.winfo_height()
+            if 0 <= e.x <= w and 0 <= e.y <= h:
+                self._command()
+
+    def configure(self, cnf=None, **kw):
+        if isinstance(cnf, dict):
+            kw.update(cnf)
+        need_size = False
+        if "parent_bg" in kw:
+            self._parent_bg = kw.pop("parent_bg")
+            super().configure(bg=self._parent_bg)
+        if "bg" in kw:
+            self._bg = kw.pop("bg")
+        if "fg" in kw:
+            self._fg = kw.pop("fg")
+        if "activebackground" in kw:
+            self._hover_bg = kw.pop("activebackground")
+        if "activeforeground" in kw:
+            self._hover_fg = kw.pop("activeforeground")
+        if "bordercolor" in kw:
+            self._bordercolor = kw.pop("bordercolor")
+        if "bd" in kw:
+            self._bd = int(kw.pop("bd") or 0)
+        if "font" in kw:
+            self._font = kw.pop("font")
+            need_size = True
+        if "text" in kw:
+            self._text = str(kw.pop("text"))
+            need_size = True
+        if "state" in kw:
+            self._state = kw.pop("state")
+            super().configure(cursor=self._cursor if self._state != tk.DISABLED else "arrow")
+        if "command" in kw:
+            self._command = kw.pop("command")
+        if "radius" in kw:
+            self._radius = int(kw.pop("radius"))
+        # Ignore tk.Button-only keys
+        for k in ("relief", "highlightthickness", "padx", "pady", "cursor"):
+            kw.pop(k, None)
+        if kw:
+            super().configure(**kw)
+        if need_size:
+            self._recalc_size()
+        self._draw()
+
+    config = configure
+
+
 class ToolTip:
     """แสดงบอลลูนข้อความช่วยเหลือ (Tooltip) เมื่อนำเมาส์ไปชี้ที่วิดเจ็ต สไตล์ Windows 11"""
     def __init__(self, widget, text, bg="#1E293B", fg="#F8FAFC", font_size=10, delay=300):
@@ -1319,8 +1684,23 @@ class YouTubeCutterApp:
         self.playlist_newest_first = bool(self.window_settings.get("playlist_newest_first", True))
         self._playlist_cache = {}
 
-        self.font_family = self._detect_best_thai_font()
-        self.base_font_size = 11
+        saved_theme = self.window_settings.get("theme_name", "Dhamma (น้ำตาลทอง)")
+        self.theme_name = saved_theme if saved_theme in THEMES else "Dhamma (น้ำตาลทอง)"
+        saved_font = self.window_settings.get("font_family", "")
+        avail_fonts = set(tkfont.families())
+        if saved_font and saved_font in avail_fonts:
+            self.font_family = saved_font
+        else:
+            detected = None
+            for cand in FONT_CHOICES:
+                if cand in avail_fonts:
+                    detected = cand
+                    break
+            self.font_family = detected or self._detect_best_thai_font()
+        try:
+            self.base_font_size = max(9, min(18, int(self.window_settings.get("base_font_size", 11))))
+        except Exception:
+            self.base_font_size = 11
 
         self._setup_styles()
         self._build_ui()
@@ -1424,6 +1804,9 @@ class YouTubeCutterApp:
                 "auto_name_intro4": bool(self.auto_name_intro4_var.get()) if hasattr(self, "auto_name_intro4_var") else getattr(self, "auto_name_intro4", True),
                 "last_playlist_url": getattr(self, "last_playlist_url", ""),
                 "playlist_newest_first": bool(getattr(self, "playlist_newest_first", True)),
+                "theme_name": getattr(self, "theme_name", "Dhamma (น้ำตาลทอง)"),
+                "font_family": getattr(self, "font_family", "IBM Plex Sans Thai"),
+                "base_font_size": int(getattr(self, "base_font_size", 11)),
             }
             cfg_path = get_settings_path()
             with open(cfg_path, "w", encoding="utf-8") as f:
@@ -1466,9 +1849,13 @@ class YouTubeCutterApp:
                 return f
         return "Tahoma"
 
+    def _get_theme(self) -> dict:
+        return THEMES.get(getattr(self, "theme_name", "Dhamma (น้ำตาลทอง)"), THEMES["Dhamma (น้ำตาลทอง)"])
+
     def _setup_styles(self):
         ff = self.font_family
         sz = self.base_font_size
+        th = self._get_theme()
 
         for std_font_name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont", "TkCaptionFont"):
             try:
@@ -1478,40 +1865,205 @@ class YouTubeCutterApp:
                 pass
 
         style = ttk.Style(self.root)
-        if "vista" in style.theme_names():
-            style.theme_use("vista")
-        elif "clam" in style.theme_names():
+        if "clam" in style.theme_names():
             style.theme_use("clam")
+        elif "vista" in style.theme_names():
+            style.theme_use("vista")
 
-        # Windows 11 Fluent Design (Mica look) Color Palette
-        BG_MICA = "#EAF1F8"        # สีฟ้าไอซ์เบิร์กจาง
-        CARD_BG = "#FFFFFF"        # สีขาวสำหรับ Panels และ Cards
-        CARD_BORDER = "#DCE5EE"    # เส้นขอบการ์ดบาง 1px
-        TEXT_PRIMARY = "#1E293B"   # สี Slate เข้ม สำหรับข้อความหลัก
-        TEXT_MUTED = "#64748B"     # สีข้อความรอง
-        PRIMARY_ACCENT = "#0D4A78" # สีน้ำเงินกรมท่า สำหรับปุ่มเน้น
-        TEAL_ACCENT = "#0E8388"    # สีเขียวหัวเป็ด สำหรับปุ่ม Download
-        TABLE_HEADER = "#F1F5F9"   # หัวตารางสีเทาอ่อน
-        TABLE_ACTIVE = "#D6E8FA"   # แถวที่เลือกสีฟ้าพาสเทล
+        BG_MICA = th["bg"]
+        CARD_BG = th["card_bg"]
+        CARD_BORDER = th["border"]
+        TEXT_PRIMARY = th["text"]
+        TEXT_MUTED = th["muted"]
+        PRIMARY_ACCENT = th["primary"]
+        ACCENT_GOLD = th["accent"]
+        TABLE_HEADER_BG = th["table_header_bg"]
+        TABLE_HEADER_FG = th["table_header_fg"]
+        TABLE_ACTIVE_BG = th["table_active_bg"]
+        TABLE_ACTIVE_FG = th["table_active_fg"]
 
         style.configure(".", font=(ff, sz))
         style.configure("TFrame", background=BG_MICA)
+        style.configure("TPanedwindow", background=BG_MICA)
         style.configure("Card.TLabelframe", background=CARD_BG, relief="solid", borderwidth=1, bordercolor=CARD_BORDER)
         style.configure("Card.TLabelframe.Label", background=CARD_BG, foreground=PRIMARY_ACCENT, font=(ff, sz + 1, "bold"))
         style.configure("TLabel", background=CARD_BG, foreground=TEXT_PRIMARY, font=(ff, sz))
         style.configure("Bold.TLabel", background=CARD_BG, foreground=PRIMARY_ACCENT, font=(ff, sz, "bold"))
         style.configure("Mica.TLabel", background=BG_MICA, foreground=TEXT_PRIMARY, font=(ff, sz))
-        style.configure("Header.TLabel", background=BG_MICA, foreground="#0F172A", font=(ff, sz + 4, "bold"))
+        style.configure("Header.TLabel", background=BG_MICA, foreground=th["header_fg"], font=(ff, sz + 4, "bold"))
         style.configure("SubHeader.TLabel", background=BG_MICA, foreground=TEXT_MUTED, font=(ff, sz))
         style.configure("TRadiobutton", background=CARD_BG, foreground=TEXT_PRIMARY, font=(ff, sz))
         style.configure("TCheckbutton", background=CARD_BG, foreground=TEXT_PRIMARY, font=(ff, sz))
+        style.configure("TCombobox", fieldbackground="#FFFFFF", background="#FFFFFF", foreground=TEXT_PRIMARY, arrowcolor=PRIMARY_ACCENT)
+        style.configure("Horizontal.TProgressbar", troughcolor=th["status_bg"], background=ACCENT_GOLD, bordercolor=CARD_BORDER)
 
         row_h = max(36, int(sz * 3.2))
         style.configure("Treeview", font=(ff, sz), rowheight=row_h, background="#FFFFFF", fieldbackground="#FFFFFF", foreground=TEXT_PRIMARY, borderwidth=0)
-        style.configure("Treeview.Heading", font=(ff, sz, "bold"), background=TABLE_HEADER, foreground=TEXT_PRIMARY, relief="flat", padding=(8, 8))
-        style.map("Treeview", background=[("selected", TABLE_ACTIVE)], foreground=[("selected", PRIMARY_ACCENT)])
+        style.configure("Treeview.Heading", font=(ff, sz, "bold"), background=TABLE_HEADER_BG, foreground=TABLE_HEADER_FG, relief="flat", padding=(8, 8))
+        style.map("Treeview.Heading", background=[("active", th["primary_hover"])])
+        style.map("Treeview", background=[("selected", TABLE_ACTIVE_BG)], foreground=[("selected", TABLE_ACTIVE_FG)])
 
         style.configure("Action.TButton", font=(ff, sz), padding=(6, 3))
+
+    def _apply_theme_to_widgets(self):
+        """อัปเดตสีของวิดเจ็ต tk ทั้งหมดให้ตรงกับธีมที่เลือกแบบทันที"""
+        th = self._get_theme()
+        bg = th["bg"]
+        border = th["border"]
+        primary = th["primary"]
+        primary_h = th["primary_hover"]
+        secondary = th["secondary"]
+        secondary_h = th["secondary_hover"]
+        accent = th["accent"]
+        accent_h = th["accent_hover"]
+
+        try:
+            self.root.configure(bg=bg)
+            apply_windows_fluent_titlebar(self.root, bg)
+        except Exception:
+            pass
+
+        for attr in ("header_frame", "title_left", "font_ctrl"):
+            w = getattr(self, attr, None)
+            if w:
+                try:
+                    w.configure(bg=bg)
+                except Exception:
+                    pass
+
+        if hasattr(self, "search_frame"):
+            try:
+                self.search_frame.configure(highlightbackground=border)
+            except Exception:
+                pass
+        if hasattr(self, "search_match_label"):
+            try:
+                self.search_match_label.configure(bg=bg, fg=primary)
+            except Exception:
+                pass
+        if hasattr(self, "cutter_card"):
+            try:
+                self.cutter_card.configure(highlightbackground=border)
+            except Exception:
+                pass
+        if hasattr(self, "status_bar_left"):
+            try:
+                self.status_bar_left.configure(bg=th["status_bg"])
+            except Exception:
+                pass
+        if hasattr(self, "summary_label"):
+            try:
+                self.summary_label.configure(bg=th["status_bg"], fg=primary)
+            except Exception:
+                pass
+        if hasattr(self, "status_tip_label"):
+            try:
+                self.status_tip_label.configure(bg=th["status_bg"], fg=th["muted"])
+            except Exception:
+                pass
+        if hasattr(self, "tree"):
+            try:
+                self.tree.tag_configure("checked_row", background=th["checked_bg"])
+            except Exception:
+                pass
+
+        # กล่องสแกน Opening / AI
+        if hasattr(self, "scan_box"):
+            try:
+                self.scan_box.configure(bg=th["sub_box_bg"], highlightbackground=th["sub_box_border"])
+                for child in self.scan_box.winfo_children():
+                    if isinstance(child, tk.Frame):
+                        child.configure(bg=th["sub_box_bg"])
+                        for sub in child.winfo_children():
+                            if isinstance(sub, tk.Label):
+                                sub.configure(bg=th["sub_box_bg"])
+                    elif isinstance(child, tk.Checkbutton):
+                        child.configure(bg=th["sub_box_bg"], activebackground=th["sub_box_bg"], fg=th["text"])
+            except Exception:
+                pass
+
+        # ปุ่มสีหลัก (Primary)
+        for btn_attr in ("fetch_btn", "preview_btn"):
+            b = getattr(self, btn_attr, None)
+            if b:
+                try:
+                    b.configure(bg=primary, activebackground=primary_h, fg="#FFFFFF", activeforeground="#FFFFFF")
+                except Exception:
+                    pass
+
+        # ปุ่มสีรอง (Secondary)
+        for btn_attr in ("load_file_btn", "playlist_btn", "jingle_btn"):
+            b = getattr(self, btn_attr, None)
+            if b:
+                try:
+                    b.configure(bg=secondary, activebackground=secondary_h, fg="#FFFFFF", activeforeground="#FFFFFF")
+                except Exception:
+                    pass
+
+        # ปุ่มสีเน้น (Accent: Download / Capture)
+        for btn_attr in ("process_btn", "capture_btn"):
+            b = getattr(self, btn_attr, None)
+            if b:
+                try:
+                    b.configure(bg=accent, activebackground=accent_h, fg="#FFFFFF", activeforeground="#FFFFFF")
+                except Exception:
+                    pass
+
+        # อัปเดต parent_bg ของปุ่มขอบมนในกล่องสแกนและแถบหัวหน้าต่าง
+        if hasattr(self, "jingle_btn"):
+            try:
+                self.jingle_btn.configure(parent_bg=th["sub_box_bg"])
+            except Exception:
+                pass
+        for b_attr in ("font_dec_btn", "font_inc_btn"):
+            b = getattr(self, b_attr, None)
+            if b:
+                try:
+                    b.configure(parent_bg=bg, bg="#FFFFFF", fg=th["text"], activebackground=th["status_bg"], bordercolor=border)
+                except Exception:
+                    pass
+        if hasattr(self, "outline_btns"):
+            for b in self.outline_btns:
+                try:
+                    b.configure(bg="#FFFFFF", fg=th["text"], activebackground=th["status_bg"], bordercolor=border)
+                except Exception:
+                    pass
+        if hasattr(self, "save_edit_btn"):
+            try:
+                self.save_edit_btn.configure(bg=th["sub_box_bg"], fg=primary, activebackground=th["status_bg"], bordercolor=border)
+            except Exception:
+                pass
+        if hasattr(self, "status_card"):
+            try:
+                self.status_card.configure(bg=bg)
+            except Exception:
+                pass
+
+    def on_theme_changed(self, _event=None):
+        chosen = self.theme_var.get()
+        if chosen not in THEMES:
+            return
+        self.theme_name = chosen
+        self._setup_styles()
+        self._apply_theme_to_widgets()
+        self._save_window_settings()
+        if hasattr(self, "status_var"):
+            self.status_var.set(f"เปลี่ยนธีมเป็น {chosen} เรียบร้อยแล้ว")
+
+    def on_font_changed(self, _event=None):
+        chosen = self.font_var.get().strip()
+        if not chosen:
+            return
+        self.font_family = chosen
+        self._setup_styles()
+        self._update_custom_widget_fonts()
+        if hasattr(self, "context_menu"):
+            self.context_menu.update_font(self.font_family, self.base_font_size)
+        if hasattr(self, "tree_menu"):
+            self.tree_menu.configure(font=(self.font_family, self.base_font_size))
+        self._save_window_settings()
+        if hasattr(self, "status_var"):
+            self.status_var.set(f"เปลี่ยนฟอนต์เป็น {chosen} เรียบร้อยแล้ว")
 
     def change_font_size(self, delta: int):
         new_size = max(9, min(18, self.base_font_size + delta))
@@ -1524,65 +2076,92 @@ class YouTubeCutterApp:
             self.context_menu.update_font(self.font_family, self.base_font_size)
         if hasattr(self, "tree_menu"):
             self.tree_menu.configure(font=(self.font_family, self.base_font_size))
-        self.font_size_label_var.set(f"ฟอนต์: {self.font_family} ({self.base_font_size} pt)")
+        self._save_window_settings()
 
     def _update_custom_widget_fonts(self):
         ff = self.font_family
         sz = self.base_font_size
-        self.url_entry.configure(font=(ff, sz))
-        self.start_entry.configure(font=(ff, sz))
-        self.end_entry.configure(font=(ff, sz))
-        self.title_entry.configure(font=(ff, sz))
-        self.outdir_entry.configure(font=(ff, sz))
-        self.fetch_btn.configure(font=(ff, sz, "bold"))
-        self.process_btn.configure(font=(ff, sz + 1, "bold"))
-        if hasattr(self, "cancel_btn"):
-            self.cancel_btn.configure(font=(ff, sz + 1, "bold"))
-        if hasattr(self, "preview_btn"):
-            self.preview_btn.configure(font=(ff, sz, "bold"))
-        if hasattr(self, "capture_btn"):
-            self.capture_btn.configure(font=(ff, sz, "bold"))
+        for attr in ("url_entry", "start_entry", "end_entry", "title_entry", "outdir_entry", "search_entry"):
+            w = getattr(self, attr, None)
+            if w:
+                try:
+                    w.configure(font=(ff, sz))
+                except Exception:
+                    pass
+        for attr in ("fetch_btn", "load_file_btn", "playlist_btn", "jingle_btn", "preview_btn", "capture_btn"):
+            w = getattr(self, attr, None)
+            if w:
+                try:
+                    w.configure(font=(ff, sz, "bold"))
+                except Exception:
+                    pass
+        for attr in ("process_btn", "cancel_btn"):
+            w = getattr(self, attr, None)
+            if w:
+                try:
+                    w.configure(font=(ff, sz + 1, "bold"))
+                except Exception:
+                    pass
         if hasattr(self, "summary_label"):
             self.summary_label.configure(font=(ff, sz, "bold"))
         if hasattr(self, "status_tip_label"):
             self.status_tip_label.configure(font=(ff, sz - 1))
-        if hasattr(self, "search_entry"):
-            self.search_entry.configure(font=(ff, sz))
         if hasattr(self, "search_match_label"):
             self.search_match_label.configure(font=(ff, sz - 1, "bold"))
+        if hasattr(self, "auto_name_intro4_chk"):
+            self.auto_name_intro4_chk.configure(font=(ff, sz - 1))
+        if hasattr(self, "outline_btns"):
+            for b in self.outline_btns:
+                try:
+                    b.configure(font=(ff, sz - 1))
+                except Exception:
+                    pass
+        if hasattr(self, "save_edit_btn"):
+            try:
+                self.save_edit_btn.configure(font=(ff, sz - 1, "bold"))
+            except Exception:
+                pass
+        if hasattr(self, "del_seg_btn"):
+            try:
+                self.del_seg_btn.configure(font=(ff, sz - 1))
+            except Exception:
+                pass
 
     def _build_ui(self):
         ff = self.font_family
         sz = self.base_font_size
 
-        # พื้นหลังหลักสีฟ้าไอซ์เบิร์กจาง #EAF1F8
-        self.root.configure(bg="#EAF1F8")
-        self.root.after(50, lambda: apply_windows_fluent_titlebar(self.root, "#EAF1F8"))
+        th = self._get_theme()
+        self.root.configure(bg=th["bg"])
+        self.root.after(50, lambda: apply_windows_fluent_titlebar(self.root, self._get_theme()["bg"]))
         self.root.after(70, lambda: apply_app_icon(self.root))
 
         container = ttk.Frame(self.root, padding=12)
         container.pack(fill=tk.BOTH, expand=True)
 
         # ----------------------------------------------------------------------
-        # แถบ Header ด้านบนสุด สไตล์ Fluent (Mica look)
+        # แถบ Header ด้านบนสุด
         # ----------------------------------------------------------------------
-        header_frame = tk.Frame(container, bg="#EAF1F8")
+        header_frame = tk.Frame(container, bg=th["bg"])
         header_frame.pack(fill=tk.X, pady=(0, 8))
+        self.header_frame = header_frame
 
-        title_left = tk.Frame(header_frame, bg="#EAF1F8")
+        title_left = tk.Frame(header_frame, bg=th["bg"])
         title_left.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        self.title_left = title_left
         ttk.Label(title_left, text="YouTube Timestamp Cutter & Merger", style="Header.TLabel").pack(side=tk.LEFT, padx=(0, 14))
 
-        # กล่องค้นหาคำใน Chapters สไตล์ Windows 11 Search Bar (วางต่อจาก YouTube Timestamp...)
+        # กล่องค้นหาคำใน Chapters (วางต่อจาก YouTube Timestamp...)
         search_frame = tk.Frame(
             title_left,
             bg="#FFFFFF",
             highlightthickness=1,
-            highlightbackground="#DCE5EE",
+            highlightbackground=th["border"],
             padx=6,
             pady=2
         )
         search_frame.pack(side=tk.LEFT, padx=(0, 8))
+        self.search_frame = search_frame
 
         tk.Label(search_frame, text="🔍 ค้นหา:", bg="#FFFFFF", fg="#64748B", font=(ff, sz - 1, "bold")).pack(side=tk.LEFT, padx=(2, 4))
 
@@ -1631,42 +2210,72 @@ class YouTubeCutterApp:
         )
         self.search_match_label.pack(side=tk.LEFT, padx=(0, 8))
 
-        font_ctrl = tk.Frame(header_frame, bg="#EAF1F8")
+        font_ctrl = tk.Frame(header_frame, bg=th["bg"])
         font_ctrl.pack(side=tk.RIGHT, anchor=tk.NE)
-        self.font_size_label_var = tk.StringVar(value=f"ฟอนต์: {ff} ({sz} pt)")
-        ttk.Label(font_ctrl, textvariable=self.font_size_label_var, style="SubHeader.TLabel").pack(side=tk.LEFT, padx=(0, 8))
+        self.font_ctrl = font_ctrl
 
-        tk.Button(
+        # Dropdown เลือกธีมสี
+        self.theme_var = tk.StringVar(value=self.theme_name)
+        self.theme_combo = ttk.Combobox(
             font_ctrl,
-            text="ก- (ลด)",
-            font=(ff, sz - 1),
+            textvariable=self.theme_var,
+            values=list(THEMES.keys()),
+            state="readonly",
+            width=18,
+            font=(ff, sz - 1)
+        )
+        self.theme_combo.pack(side=tk.LEFT, padx=(0, 5))
+        self.theme_combo.bind("<<ComboboxSelected>>", self.on_theme_changed)
+        ToolTip(self.theme_combo, "เปลี่ยนธีมสีของโปรแกรม")
+
+        # Dropdown เลือกฟอนต์ (IBM Plex Sans Thai / Noto Sans Thai / Noto Serif Thai / Sarabun)
+        font_list = list(FONT_CHOICES)
+        if self.font_family not in font_list:
+            font_list.append(self.font_family)
+        self.font_var = tk.StringVar(value=self.font_family)
+        self.font_combo = ttk.Combobox(
+            font_ctrl,
+            textvariable=self.font_var,
+            values=font_list,
+            state="readonly",
+            width=18,
+            font=(ff, sz - 1)
+        )
+        self.font_combo.pack(side=tk.LEFT, padx=(0, 5))
+        self.font_combo.bind("<<ComboboxSelected>>", self.on_font_changed)
+        ToolTip(self.font_combo, "เลือกฟอนต์ภาษาไทย (รองรับโฟลเดอร์ฟอนต์ข้างไฟล์ .py อัตโนมัติ)")
+
+        self.font_dec_btn = RoundedButton(
+            font_ctrl,
+            text="ก-",
+            font=(ff, sz - 1, "bold"),
             bg="#FFFFFF",
-            fg="#1E293B",
-            activebackground="#F1F5F9",
-            relief=tk.SOLID,
+            fg=th["text"],
+            activebackground=th["status_bg"],
+            bordercolor=th["border"],
             bd=1,
-            highlightthickness=0,
-            padx=6,
-            pady=1,
-            cursor="hand2",
+            padx=8,
+            pady=2,
+            radius=7,
             command=lambda: self.change_font_size(-1)
-        ).pack(side=tk.LEFT, padx=(0, 3))
+        )
+        self.font_dec_btn.pack(side=tk.LEFT, padx=(0, 4))
 
-        tk.Button(
+        self.font_inc_btn = RoundedButton(
             font_ctrl,
-            text="ก+ (ขยาย)",
-            font=(ff, sz - 1),
+            text="ก+",
+            font=(ff, sz - 1, "bold"),
             bg="#FFFFFF",
-            fg="#1E293B",
-            activebackground="#F1F5F9",
-            relief=tk.SOLID,
+            fg=th["text"],
+            activebackground=th["status_bg"],
+            bordercolor=th["border"],
             bd=1,
-            highlightthickness=0,
-            padx=6,
-            pady=1,
-            cursor="hand2",
+            padx=8,
+            pady=2,
+            radius=7,
             command=lambda: self.change_font_size(1)
-        ).pack(side=tk.LEFT)
+        )
+        self.font_inc_btn.pack(side=tk.LEFT)
 
         # ----------------------------------------------------------------------
         # โครงสร้างหลัก: PanedWindow แบ่งซ้าย-ขวา (สามารถลากปรับขนาดได้)
@@ -1684,6 +2293,7 @@ class YouTubeCutterApp:
 
         self._build_left_pane()
         self._build_right_pane()
+        self._apply_theme_to_widgets()
 
     # ==========================================================================
     # ฝั่งซ้าย: ตารางแสดง Timestamp & ประโยคจริงแบบเต็มจอ (Left Pane)
@@ -1702,6 +2312,7 @@ class YouTubeCutterApp:
             pady=10
         )
         cutter_card.pack(fill=tk.BOTH, expand=True)
+        self.cutter_card = cutter_card
 
         # ----------------------------------------------------------------------
         # แถบควบคุมด้านบนของตาราง สไตล์ Fluent Design
@@ -1753,71 +2364,78 @@ class YouTubeCutterApp:
             b_down.pack(side=tk.BOTTOM, fill=tk.BOTH, expand=True)
             return box
 
-        # ปุ่มเลือกทั้งหมด และยกเลิก (สไตล์การ์ดขาวขอบบาง)
-        tk.Button(
+        # ปุ่มแถบเครื่องมือตารางสไตล์ขอบมนสะอาดตา
+        self.outline_btns = []
+        th_l = self._get_theme()
+
+        btn_all = RoundedButton(
             t1_top,
             text="[✓] ทั้งหมด",
-            font=(ff, sz),
+            font=(ff, sz - 1),
             bg="#FFFFFF",
-            fg="#1E293B",
-            relief=tk.SOLID,
+            fg=th_l["text"],
+            activebackground=th_l["status_bg"],
+            bordercolor=th_l["border"],
             bd=1,
-            highlightthickness=0,
-            activebackground="#F1F5F9",
-            padx=7,
-            pady=2,
-            cursor="hand2",
+            padx=8,
+            pady=3,
+            radius=7,
             command=lambda: self.toggle_all(True)
-        ).pack(side=tk.LEFT, padx=(0, 3))
+        )
+        btn_all.pack(side=tk.LEFT, padx=(0, 4))
+        self.outline_btns.append(btn_all)
 
-        tk.Button(
+        btn_none = RoundedButton(
             t1_top,
             text="[ ] ยกเลิก",
-            font=(ff, sz),
+            font=(ff, sz - 1),
             bg="#FFFFFF",
-            fg="#1E293B",
-            relief=tk.SOLID,
+            fg=th_l["text"],
+            activebackground=th_l["status_bg"],
+            bordercolor=th_l["border"],
             bd=1,
-            highlightthickness=0,
-            activebackground="#F1F5F9",
-            padx=7,
-            pady=2,
-            cursor="hand2",
+            padx=8,
+            pady=3,
+            radius=7,
             command=lambda: self.toggle_all(False)
-        ).pack(side=tk.LEFT, padx=(0, 3))
+        )
+        btn_none.pack(side=tk.LEFT, padx=(0, 4))
+        self.outline_btns.append(btn_none)
 
-        tk.Button(
+        btn_inv = RoundedButton(
             t1_top,
-            text="[⇄] สลับเลือก",
-            font=(ff, sz),
+            text="[⇄] สลับ",
+            font=(ff, sz - 1),
             bg="#FFFFFF",
-            fg="#1E293B",
-            relief=tk.SOLID,
+            fg=th_l["text"],
+            activebackground=th_l["status_bg"],
+            bordercolor=th_l["border"],
             bd=1,
-            highlightthickness=0,
-            activebackground="#F1F5F9",
-            padx=7,
-            pady=2,
-            cursor="hand2",
+            padx=8,
+            pady=3,
+            radius=7,
             command=self.invert_selection
-        ).pack(side=tk.LEFT, padx=(0, 6))
+        )
+        btn_inv.pack(side=tk.LEFT, padx=(0, 4))
+        self.outline_btns.append(btn_inv)
 
-        # ปุ่มรวมท่อน (Primary Accent: สีน้ำเงินกรมท่า #0D4A78 ตัวหนังสือสีขาว)
-        self.merge_btn = tk.Button(
+        # ปุ่มรวมประโยค (สีและทรงเดียวกับปุ่มข้างเคียง)
+        self.merge_btn = RoundedButton(
             t1_top,
-            text="🔗 รวมท่อน (Merge)",
-            font=(ff, sz, "bold"),
-            bg="#0D4A78",
-            fg="#FFFFFF",
-            activebackground="#082F4D",
-            activeforeground="#FFFFFF",
-            relief=tk.FLAT,
+            text="รวมประโยค",
+            font=(ff, sz - 1),
+            bg="#FFFFFF",
+            fg=th_l["text"],
+            activebackground=th_l["status_bg"],
+            bordercolor=th_l["border"],
+            bd=1,
             padx=9,
             pady=3,
-            cursor="hand2",
+            radius=7,
             command=self.merge_selected_segments
         )
         self.merge_btn.pack(side=tk.LEFT, padx=(0, 6))
+        self.outline_btns.append(self.merge_btn)
 
         # --- ส่วนปรับเวลาสไตล์ Stepper กะทัดรัด ต่อท้าย รวมท่อน ในแถวเดียวกัน ---
         tk.Frame(t1_top, bg="#DCE5EE", width=1, height=22).pack(side=tk.LEFT, padx=6)
@@ -1848,22 +2466,22 @@ class YouTubeCutterApp:
 
         # ปุ่มโหลดคลิปไว้พรีวิว (วางต่อจากปุ่มปรับเวลาเริ่ม/จบ)
         tk.Frame(t1_top, bg="#DCE5EE", width=1, height=22).pack(side=tk.LEFT, padx=6)
-        self.preload_btn = tk.Button(
+        self.preload_btn = RoundedButton(
             t1_top,
             text="โหลดคลิปไว้พรีวิว",
-            font=(ff, sz),
+            font=(ff, sz - 1),
             bg="#FFFFFF",
-            fg="#1E293B",
-            relief=tk.SOLID,
+            fg=th_l["text"],
+            activebackground=th_l["status_bg"],
+            bordercolor=th_l["border"],
             bd=1,
-            highlightthickness=0,
-            activebackground="#F1F5F9",
-            padx=7,
-            pady=2,
-            cursor="hand2",
+            padx=8,
+            pady=3,
+            radius=7,
             command=self.start_preload_video
         )
-        self.preload_btn.pack(side=tk.LEFT, padx=(0, 8))
+        self.preload_btn.pack(side=tk.LEFT, padx=(0, 6))
+        self.outline_btns.append(self.preload_btn)
 
         self.summary_count_var = tk.StringVar(value="เลือกแล้ว: 0 / 0 ท่อน (00:00:00)")
 
@@ -1909,6 +2527,7 @@ class YouTubeCutterApp:
             pady=5
         )
         status_bar_left.pack(fill=tk.X, pady=(6, 0))
+        self.status_bar_left = status_bar_left
 
         self.summary_label = tk.Label(
             status_bar_left,
@@ -1953,55 +2572,52 @@ class YouTubeCutterApp:
         row_fetch_btns = tk.Frame(card1, bg="#FFFFFF")
         row_fetch_btns.pack(fill=tk.X, pady=(0, 6))
 
-        # ปุ่มดึง Chapters จาก YouTube (Primary Accent: สีน้ำเงินกรมท่า #0D4A78)
-        self.fetch_btn = tk.Button(
+        # ปุ่มดึง Chapters จาก YouTube (ขอบโค้งมน ไม่มีไอคอนใหญ่เทอะทะ)
+        self.fetch_btn = RoundedButton(
             row_fetch_btns,
-            text="🔍 ดึงจาก YouTube",
+            text="ดึงจาก YouTube",
             font=(ff, sz, "bold"),
-            bg="#0D4A78",
+            bg="#5C3217",
             fg="#FFFFFF",
-            activebackground="#082F4D",
+            activebackground="#422310",
             activeforeground="#FFFFFF",
-            relief=tk.FLAT,
-            padx=8,
-            pady=6,
-            cursor="hand2",
+            padx=10,
+            pady=5,
+            radius=9,
             command=self.start_fetch_metadata
         )
-        self.fetch_btn.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 3))
+        self.fetch_btn.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 4))
         ToolTip(self.fetch_btn, "ดึง Chapters และข้อมูลคลิปจาก YouTube (หรือกด Enter ในช่อง URL)")
 
         # ปุ่มเปิดไฟล์เสียง/วิดีโอในเครื่อง
-        self.load_file_btn = tk.Button(
+        self.load_file_btn = RoundedButton(
             row_fetch_btns,
-            text="📁 เปิดไฟล์ในเครื่อง",
+            text="เปิดไฟล์ในเครื่อง",
             font=(ff, sz, "bold"),
-            bg="#2B5B84",
+            bg="#8C5319",
             fg="#FFFFFF",
-            activebackground="#1E3E5B",
+            activebackground="#6E3F11",
             activeforeground="#FFFFFF",
-            relief=tk.FLAT,
-            padx=8,
-            pady=6,
-            cursor="hand2",
+            padx=10,
+            pady=5,
+            radius=9,
             command=self.choose_local_media_file
         )
-        self.load_file_btn.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 3))
+        self.load_file_btn.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 4))
         ToolTip(self.load_file_btn, "เลือกไฟล์เสียงหรือวิดีโอจากคอมพิวเตอร์ของคุณ (MP3, WAV, M4A, MP4 ฯลฯ) เพื่อนำมาตัดหรือรวมไฟล์")
 
         # ปุ่มดึงรายการคลิปจากเพลย์ลิสต์ YouTube เพื่อเลือกดึงทีละ EP
-        self.playlist_btn = tk.Button(
+        self.playlist_btn = RoundedButton(
             row_fetch_btns,
-            text="📋 เพลย์ลิสต์",
+            text="เพลย์ลิสต์",
             font=(ff, sz, "bold"),
-            bg="#0369A1",
+            bg="#8C5319",
             fg="#FFFFFF",
-            activebackground="#075985",
+            activebackground="#6E3F11",
             activeforeground="#FFFFFF",
-            relief=tk.FLAT,
-            padx=8,
-            pady=6,
-            cursor="hand2",
+            padx=10,
+            pady=5,
+            radius=9,
             command=self.open_playlist_picker_dialog
         )
         self.playlist_btn.pack(side=tk.LEFT, fill=tk.X, expand=True)
@@ -2017,6 +2633,7 @@ class YouTubeCutterApp:
             pady=6
         )
         scan_box.pack(fill=tk.X, pady=(2, 4))
+        self.scan_box = scan_box
 
         # แถว 1: ความเข้มงวด Opening + เผื่อหน้า/ท้าย
         row_j_thr = tk.Frame(scan_box, bg="#F8FAFC")
@@ -2125,18 +2742,17 @@ class YouTubeCutterApp:
         )
 
         # ปุ่มเดียวรวมทุกอย่าง: แยก เทศน์/เพลง/Opening
-        self.jingle_btn = tk.Button(
+        self.jingle_btn = RoundedButton(
             scan_box,
             text="แยก เทศน์/เพลง/Opening",
             font=(ff, sz, "bold"),
-            bg="#6D28D9",
+            bg="#8C5319",
             fg="#FFFFFF",
-            activebackground="#5B21B6",
+            activebackground="#6E3F11",
             activeforeground="#FFFFFF",
-            relief=tk.FLAT,
             padx=10,
-            pady=6,
-            cursor="hand2",
+            pady=5,
+            radius=9,
             command=self.start_unified_scan
         )
         self.jingle_btn.pack(fill=tk.X)
@@ -2154,35 +2770,33 @@ class YouTubeCutterApp:
 
         # ปุ่มฟัง YouTube (Primary Accent: สีน้ำเงินกรมท่า #0D4A78) และปุ่มแคปภาพ
         self.preview_btn_var = tk.StringVar(value="▶ ฟัง YouTube ท่อนนี้")
-        self.preview_btn = tk.Button(
+        self.preview_btn = RoundedButton(
             row_mark,
             textvariable=self.preview_btn_var,
             font=(ff, sz, "bold"),
-            bg="#0D4A78",
+            bg="#5C3217",
             fg="#FFFFFF",
-            activebackground="#082F4D",
+            activebackground="#422310",
             activeforeground="#FFFFFF",
-            relief=tk.FLAT,
             padx=10,
             pady=5,
-            cursor="hand2",
+            radius=9,
             command=self.preview_on_youtube
         )
         self.preview_btn.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
 
-        # ปุ่มแคปเจอร์รูปภาพจากช่วงเวลาที่เลือก (เลือกความละเอียดได้)
-        self.capture_btn = tk.Button(
+        # ปุ่มแคปเจอร์รูปภาพจากช่วงเวลาที่เลือก
+        self.capture_btn = RoundedButton(
             row_mark,
-            text="📸 แคปภาพ (Capture)",
+            text="แคปภาพ",
             font=(ff, sz, "bold"),
-            bg="#0E8388",
+            bg="#B87D2B",
             fg="#FFFFFF",
-            activebackground="#0B666A",
+            activebackground="#96631E",
             activeforeground="#FFFFFF",
-            relief=tk.FLAT,
-            padx=10,
+            padx=12,
             pady=5,
-            cursor="hand2",
+            radius=9,
             command=self.open_capture_dialog
         )
         self.capture_btn.pack(side=tk.LEFT)
@@ -2226,53 +2840,56 @@ class YouTubeCutterApp:
         row_act = tk.Frame(card2, bg="#FFFFFF")
         row_act.pack(fill=tk.X, pady=(4, 0))
 
-        tk.Button(
+        btn_add_seg = RoundedButton(
             row_act,
             text="+ เพิ่มท่อนใหม่",
-            font=(ff, sz),
+            font=(ff, sz - 1),
             bg="#FFFFFF",
-            fg="#1E293B",
-            relief=tk.SOLID,
+            fg="#2C1B10",
+            activebackground="#F5EFE6",
+            bordercolor="#E5D9C8",
             bd=1,
-            highlightthickness=0,
-            activebackground="#F1F5F9",
             padx=8,
             pady=3,
-            cursor="hand2",
+            radius=8,
             command=self.add_custom_segment
-        ).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 4))
+        )
+        btn_add_seg.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 4))
+        self.outline_btns.append(btn_add_seg)
 
-        tk.Button(
+        btn_upd_seg = RoundedButton(
             row_act,
             text="บันทึกแก้ไข",
-            font=(ff, sz, "bold"),
-            bg="#F1F5F9",
-            fg="#0D4A78",
-            relief=tk.SOLID,
+            font=(ff, sz - 1, "bold"),
+            bg="#FAF3E8",
+            fg="#5C3217",
+            activebackground="#EFE3D0",
+            bordercolor="#E5D9C8",
             bd=1,
-            highlightthickness=0,
-            activebackground="#D6E8FA",
             padx=8,
             pady=3,
-            cursor="hand2",
+            radius=8,
             command=self.update_selected_segment
-        ).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 4))
+        )
+        btn_upd_seg.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 4))
+        self.save_edit_btn = btn_upd_seg
 
-        tk.Button(
+        btn_del_seg = RoundedButton(
             row_act,
             text="ลบท่อนที่เลือก",
-            font=(ff, sz),
+            font=(ff, sz - 1),
             bg="#FFFFFF",
             fg="#DC2626",
-            relief=tk.SOLID,
-            bd=1,
-            highlightthickness=0,
             activebackground="#FEE2E2",
+            bordercolor="#FECACA",
+            bd=1,
             padx=8,
             pady=3,
-            cursor="hand2",
+            radius=8,
             command=self.delete_selected_segment
-        ).pack(side=tk.LEFT)
+        )
+        btn_del_seg.pack(side=tk.LEFT)
+        self.del_seg_btn = btn_del_seg
 
         # Card 3: การส่งออกไฟล์ และบันทึก
         card3 = ttk.LabelFrame(self.right_pane, text=" 3. รูปแบบไฟล์ & เริ่มตัดรวม ", style="Card.TLabelframe", padding=10)
@@ -2351,44 +2968,45 @@ class YouTubeCutterApp:
         row_exec = tk.Frame(card3, bg="#FFFFFF")
         row_exec.pack(fill=tk.X)
 
-        # ปุ่ม Download สไตล์ Teal เขียวหัวเป็ด #0E8388 ขอบมนโมเดิร์น
-        self.process_btn = tk.Button(
+        # ปุ่ม Download ขอบโค้งมน
+        self.process_btn = RoundedButton(
             row_exec,
-            text="⬇ Download",
-            font=(ff, sz + 2, "bold"),
-            bg="#0E8388",
+            text="Download",
+            font=(ff, sz + 1, "bold"),
+            bg="#B87D2B",
             fg="#FFFFFF",
-            activebackground="#0B666A",
+            activebackground="#96631E",
             activeforeground="#FFFFFF",
-            relief=tk.FLAT,
             padx=16,
-            pady=8,
-            cursor="hand2",
+            pady=7,
+            radius=10,
             command=self.start_process_export
         )
         self.process_btn.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
 
-        # ปุ่ม Stop สไตล์ Dark Slate #334155
-        self.cancel_btn = tk.Button(
+        # ปุ่ม Stop ขอบโค้งมน
+        self.cancel_btn = RoundedButton(
             row_exec,
             text="Stop",
-            font=(ff, sz + 1, "bold"),
-            bg="#334155",
-            fg="#FFFFFF",
-            activebackground="#1E293B",
-            activeforeground="#FFFFFF",
-            relief=tk.FLAT,
+            font=(ff, sz, "bold"),
+            bg="#F5EFE6",
+            fg="#7A6352",
+            activebackground="#E5D9C8",
+            activeforeground="#2C1B10",
+            bordercolor="#E5D9C8",
+            bd=1,
             padx=14,
-            pady=8,
-            cursor="hand2",
+            pady=7,
+            radius=10,
             state=tk.DISABLED,
             command=self.request_cancel
         )
         self.cancel_btn.pack(side=tk.LEFT)
 
-        # แถบสถานะด้านล่างฝั่งขวา เข้ากับพื้นหลัง Mica #EAF1F8
-        status_card = tk.Frame(self.right_pane, bg="#EAF1F8")
+        # แถบสถานะด้านล่างฝั่งขวา
+        status_card = tk.Frame(self.right_pane, bg=self._get_theme()["bg"])
         status_card.pack(fill=tk.X, pady=(4, 0))
+        self.status_card = status_card
         self.status_var = tk.StringVar(value="พร้อมใช้งาน — กดปุ่ม ดึง Chapters ด้านบน")
         ttk.Label(status_card, textvariable=self.status_var, style="SubHeader.TLabel", wraplength=420).pack(fill=tk.X, pady=(0, 4))
         self.progress = ttk.Progressbar(status_card, mode="indeterminate")
@@ -4035,7 +4653,9 @@ class YouTubeCutterApp:
         win.geometry(f"{win_w}x{win_h}+{px}+{py}")
 
         apply_app_icon(win)
-        apply_windows_fluent_titlebar(win)
+        th = self._get_theme()
+        win.configure(bg=th["bg"])
+        apply_windows_fluent_titlebar(win, th["bg"])
         win.bind("<Escape>", lambda e: win.destroy())
 
         ff = self.font_family
@@ -4053,7 +4673,7 @@ class YouTubeCutterApp:
             default_pl = saved_pl or cur_main_pl
 
         # แถว 1: ช่อง URL เพลย์ลิสต์ + ลิงก์ช่อง dmc.tv | GBN + ปุ่มไอคอน Refresh
-        row_top = tk.Frame(container, bg="#EAF1F8")
+        row_top = tk.Frame(container, bg=th["bg"])
         row_top.pack(fill=tk.X, pady=(0, 8))
 
         pl_url_var = tk.StringVar(value=default_pl)
@@ -4068,8 +4688,8 @@ class YouTubeCutterApp:
                 row_top,
                 text=p_name,
                 font=(ff, sz + 1, "bold underline"),
-                bg="#EAF1F8",
-                fg="#64748B",
+                bg=th["bg"],
+                fg=th["muted"],
                 cursor="hand2",
                 padx=4,
                 pady=2,
@@ -4094,7 +4714,7 @@ class YouTubeCutterApp:
         ToolTip(fetch_pl_btn, "ดึงรายการล่าสุดจากเพลย์ลิสต์")
 
         # แถว 2: ค้นหา EP + ปุ่มสลับ 1>9 / 9>1 + ปุ่ม ✓ เลือกคลิปนี้ (ดึงข้อมูล)
-        row_filter = tk.Frame(container, bg="#EAF1F8")
+        row_filter = tk.Frame(container, bg=th["bg"])
         row_filter.pack(fill=tk.X, pady=(0, 8))
 
         ttk.Label(row_filter, text="ค้นหา EP:", style="Mica.TLabel").pack(side=tk.LEFT, padx=(0, 6))
@@ -4323,9 +4943,9 @@ class YouTubeCutterApp:
             cur_u = extract_playlist_url(pl_url_var.get().strip()) or pl_url_var.get().strip()
             for name, (lbl_w, p_url) in preset_links.items():
                 if cur_u == p_url:
-                    lbl_w.configure(fg="#0D4A78")
+                    lbl_w.configure(fg=th["primary"])
                 else:
-                    lbl_w.configure(fg="#64748B")
+                    lbl_w.configure(fg=th["muted"])
 
         def select_preset(preset_name: str, preset_url: str):
             if state["loading"]:
@@ -5158,6 +5778,7 @@ class YouTubeCutterApp:
 def main():
     try:
         enable_windows_dpi_awareness()
+        load_local_fonts()
         root = tk.Tk()
         apply_app_icon(root)
         app = YouTubeCutterApp(root)
